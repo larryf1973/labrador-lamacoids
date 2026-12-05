@@ -1,6 +1,6 @@
 # Labrador Lamacoids: tag designer & quote request
 
-Static website (HTML/CSS/JS, no build step) hosted on GitHub Pages at https://biglandventures.ca
+Static website (HTML/CSS/JS, no build step) hosted on GitHub Pages at https://lamacoids.biglandventures.ca
 
 ![screenshot](docs-screenshot.png)
 
@@ -20,20 +20,16 @@ Static website (HTML/CSS/JS, no build step) hosted on GitHub Pages at https://bi
 
 ## 2. Publish on GitHub Pages
 ```bash
-git remote add origin https://github.com/<your-username>/labrador-lamacoids.git
+git remote add origin https://github.com/larryf1973/labrador-lamacoids.git
 git push -u origin main
 ```
 GitHub → repo → Settings → Pages → Source: *Deploy from a branch*, `main` / root.
-Custom domain: `biglandventures.ca` → Save → tick **Enforce HTTPS** once the certificate is issued.
+Custom domain: `lamacoids.biglandventures.ca` → Save → tick **Enforce HTTPS** once the certificate is issued.
 
-## 3. DNS at your domain registrar
+## 3. DNS at your domain registrar (subdomain)
 | Type | Host | Value |
 |---|---|---|
-| A | @ | 185.199.108.153 |
-| A | @ | 185.199.109.153 |
-| A | @ | 185.199.110.153 |
-| A | @ | 185.199.111.153 |
-| CNAME | www | `<your-username>.github.io` |
+| CNAME | lamacoids | `larryf1973.github.io` |
 
-Delete any existing A/CNAME records for `@` and `www` (e.g. registrar parking page) first.
-Recommended: verify the domain under GitHub → Settings (account) → Pages to prevent takeover.
+Only this one record is needed. Do not add A records; the root domain `biglandventures.ca` is left free for other uses.
+Recommended: verify `biglandventures.ca` under GitHub → Settings (account) → Pages to prevent subdomain takeover.
