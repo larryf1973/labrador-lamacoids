@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en-CA">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Labrador Lamacoids | Engraved Nameplates &amp; Equipment Tags</title>
+  <meta name="description" content="Design custom engraved laminated plastic nameplates, equipment tags and signs online and request a quotation. Labrador Lamacoids, a Big Land Ventures company.">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="#top" aria-label="Labrador Lamacoids home">
+        <span class="brand-mark" aria-hidden="true">LL</span>
+        <span class="brand-text">Labrador <strong>Lamacoids</strong></span>
+      </a>
+      <nav class="nav">
+        <a href="#builder">Design</a>
+        <a href="#quote">Request Quote</a>
+        <a href="#info">Materials</a>
+        <a href="#contact">Contact</a>
+      </nav>
+      <button type="button" class="cart-pill" id="cartPill" aria-label="View quote list">
+        Quote list <span id="cartCount">0</span>
+      </button>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="hero">
+      <div class="wrap">
+        <h1>Engraved nameplates, equipment tags &amp; signs</h1>
+        <p>Design your tags below, add them to a quote list, and submit. We reply with pricing and lead time, usually within one business day.</p>
+      </div>
+    </section>
+
+    <!-- ================= BUILDER ================= -->
+    <section id="builder" class="wrap builder">
+      <div class="preview-col">
+        <div class="preview-card">
+          <div class="preview-toolbar">
+            <span id="dimLabel">3.00 in × 1.00 in</span>
+            <span id="fitWarning" class="warn" hidden>Text does not fit, reduce letter height or enlarge plate</span>
+          </div>
+          <div class="preview-stage" id="previewStage">
+            <svg id="previewSvg" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Tag preview"></svg>
+          </div>
+          <p class="note">Preview is to scale relative to the plate. Colours on screen are approximate.</p>
+        </div>
+
+        <div class="card bulk">
+          <h3>Bulk entry (optional)</h3>
+          <p class="small">One tag per row. Separate lines on the same tag with <code>|</code>. Every row uses the current style, size and options. Example: <code>P-101 | FEED PUMP | 600V 3PH</code></p>
+          <textarea id="bulkText" rows="5" placeholder="MCC-1 | MAIN DISTRIBUTION&#10;P-101 | FEED PUMP&#10;P-102 | STANDBY PUMP"></textarea>
+          <div class="row-btns">
+            <label class="btn ghost file-btn">Load CSV / TXT<input type="file" id="bulkFile" accept=".csv,.txt" hidden></label>
+            <button type="button" class="btn" id="bulkAddBtn">Add rows to quote list</button>
+          </div>
+        </div>
+      </div>
+
+      <form class="controls card" id="designForm" autocomplete="off" onsubmit="return false">
+        <h2>1. Size</h2>
+        <div class="field-row">
+          <label>Units
+            <select id="units">
+              <option value="in">inches</option>
+              <option value="mm">mm</option>
+            </select>
+          </label>
+          <label>Preset
+            <select id="preset"></select>
+          </label>
+        </div>
+        <div class="field-row">
+          <label>Width <input type="number" id="width" step="0.125" min="0.5"></label>
+          <label>Height <input type="number" id="height" step="0.125" min="0.375"></label>
+        </div>
+
+        <h2>2. Material &amp; colour</h2>
+        <div class="field-row">
+          <label>Material
+            <select id="material">
+              <option value="indoor">Laminated plastic, indoor</option>
+              <option value="outdoor">Laminated plastic, UV/outdoor</option>
+            </select>
+          </label>
+          <label>Thickness
+            <select id="thickness">
+              <option value="1/16">1/16 in (1.6 mm)</option>
+              <option value="1/8">1/8 in (3.2 mm)</option>
+            </select>
+          </label>
+        </div>
+        <fieldset class="swatches" id="swatches"><legend>Face / letter colour</legend></fieldset>
+
+        <h2>3. Text</h2>
+        <div class="field-row">
+          <label>Font
+            <select id="font">
+              <option value="Arial, Helvetica, sans-serif">Sans (Arial)</option>
+              <option value="'Arial Narrow', 'Roboto Condensed', Arial, sans-serif">Sans Condensed</option>
+              <option value="'Times New Roman', Times, serif">Serif (Times)</option>
+              <option value="'Courier New', Courier, monospace">Mono (Courier)</option>
+            </select>
+          </label>
+          <label>Align
+            <select id="align">
+              <option value="middle">Centre</option>
+              <option value="start">Left</option>
+              <option value="end">Right</option>
+            </select>
+          </label>
+        </div>
+        <div id="lines"></div>
+        <button type="button" class="btn ghost small-btn" id="addLineBtn">+ Add line</button>
+
+        <h2>4. Options</h2>
+        <div class="field-row">
+          <label>Corners
+            <select id="corners">
+              <option value="square">Square</option>
+              <option value="round">Rounded</option>
+            </select>
+          </label>
+          <label>Border
+            <select id="border">
+              <option value="none">None</option>
+              <option value="engraved">Engraved border</option>
+            </select>
+          </label>
+        </div>
+        <div class="field-row">
+          <label>Mounting
+            <select id="mounting">
+              <option value="none">None</option>
+              <option value="adhesive">Adhesive back</option>
+              <option value="2holes">2 holes (1/8 in)</option>
+              <option value="4holes">4 holes (1/8 in)</option>
+              <option value="2holes+adhesive">2 holes + adhesive</option>
+            </select>
+          </label>
+          <label>Quantity <input type="number" id="qty" min="1" step="1" value="1"></label>
+        </div>
+        <label class="full">Reference / tag ID (optional)
+          <input type="text" id="ref" maxlength="60" placeholder="e.g. Dwg E-101, item 4">
+        </label>
+
+        <div class="row-btns sticky-actions">
+          <button type="button" class="btn ghost" id="resetBtn">Reset</button>
+          <button type="button" class="btn primary" id="addBtn">Add to quote list</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- ================= QUOTE LIST + FORM ================= -->
+    <section id="quote" class="wrap quote">
+      <h2 class="section-title">Your quote list</h2>
+      <div id="cartEmpty" class="card empty">No tags yet. Design one above and select <em>Add to quote list</em>.</div>
+      <div id="cartList" class="cart-list"></div>
+      <div class="row-btns" id="cartActions" hidden>
+        <button type="button" class="btn ghost" id="exportCsvBtn">Download list (CSV)</button>
+        <button type="button" class="btn ghost danger" id="clearCartBtn">Clear list</button>
+      </div>
+
+      <form id="quoteForm" class="card quote-form" novalidate>
+        <h2>Request a quotation</h2>
+        <div class="grid2">
+          <label>Name* <input name="name" required autocomplete="name"></label>
+          <label>Company <input name="company" autocomplete="organization"></label>
+          <label>Email* <input name="email" type="email" required autocomplete="email"></label>
+          <label>Phone <input name="phone" type="tel" autocomplete="tel"></label>
+          <label>Ship-to city / province
+            <input name="shipTo" placeholder="e.g. Happy Valley-Goose Bay, NL">
+          </label>
+          <label>Postal code <input name="postal" autocomplete="postal-code" maxlength="7"></label>
+          <label>Required by <input name="requiredBy" type="date"></label>
+          <label>Delivery
+            <select name="delivery">
+              <option>Ship</option>
+              <option>Local pickup</option>
+            </select>
+          </label>
+        </div>
+        <label class="full">PO / project number <input name="po"></label>
+        <label class="full">Notes <textarea name="notes" rows="3" placeholder="Anything we should know: drawings, special colours, fasteners, etc."></textarea></label>
+        <!-- honeypot: real users never see or fill this -->
+        <input type="text" name="_gotcha" tabindex="-1" autocomplete="off" class="hp" aria-hidden="true">
+        <div class="row-btns">
+          <button type="submit" class="btn primary" id="submitQuoteBtn">Submit quote request</button>
+        </div>
+        <p id="quoteStatus" class="status" role="status"></p>
+      </form>
+    </section>
+
+    <section id="info" class="wrap info">
+      <h2 class="section-title">Materials &amp; guidance</h2>
+      <div class="grid3">
+        <div class="card"><h3>Laminated engraving plastic</h3><p>Two-ply acrylic/phenolic-style laminate. The face layer is engraved through to expose the core colour. Indoor grade for panels and MCCs; UV-stable grade for outdoor equipment.</p></div>
+        <div class="card"><h3>Letter height</h3><p>Letter height is measured as capital height. 3/16 in (4.8 mm) is a common minimum for panel legends; use larger text where the tag must be read from a distance. Confirm against your project specification.</p></div>
+        <div class="card"><h3>Files &amp; drawings</h3><p>Large tag schedules can be pasted into Bulk entry or sent as a spreadsheet with your request. We confirm every order with a proof before engraving.</p></div>
+      </div>
+    </section>
+  </main>
+
+  <footer id="contact" class="site-footer">
+    <div class="wrap footer-inner">
+      <div>
+        <strong>Labrador Lamacoids</strong><br>
+        A Big Land Ventures company<br>
+        Labrador, NL, Canada
+      </div>
+      <div>
+        <a id="contactEmail" href="#">email</a><br>
+        <span id="contactPhone"></span>
+      </div>
+      <div class="small">© <span id="yr"></span> Big Land Ventures. Prices in CAD. Quotes exclude applicable taxes and shipping unless stated.</div>
+    </div>
+  </footer>
+
+  <script src="js/config.js"></script>
+  <script src="js/builder.js"></script>
+</body>
+</html>
