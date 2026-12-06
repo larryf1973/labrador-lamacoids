@@ -1,0 +1,32 @@
+'use strict';
+require('dotenv').config();
+const path = require('path');
+
+const env = process.env;
+module.exports = {
+  port: parseInt(env.PORT, 10) || 3000,
+  brand: env.BRAND_NAME || 'Labrador Lamacoids',
+  pickupText: env.PICKUP_TEXT || 'Local pickup can be arranged. We will confirm details with your quote.',
+  baseUrl: (env.BASE_URL || 'http://localhost:3000').replace(/\/+$/, ''),
+  dataDir: path.resolve(env.DATA_DIR || path.join(__dirname, '..', 'data')),
+  shopEmail: env.SHOP_EMAIL || '',
+  mailFrom: env.MAIL_FROM || '',
+  resendKey: env.RESEND_API_KEY || '',               // email over HTTPS (works on any host); takes priority over SMTP
+  sendCustomerCopy: env.SEND_CUSTOMER_COPY !== 'false',
+  smtp: {
+    host: env.SMTP_HOST || '',
+    port: parseInt(env.SMTP_PORT, 10) || 587,
+    secure: env.SMTP_SECURE === 'true',
+    user: env.SMTP_USER || '',
+    pass: env.SMTP_PASS || ''
+  },
+  admin: { user: env.ADMIN_USER || '', pass: env.ADMIN_PASS || '' },
+  corsOrigin: env.CORS_ORIGIN || '',                 // only if the page is hosted on another origin
+  trustProxy: env.TRUST_PROXY ? parseInt(env.TRUST_PROXY, 10) : 0,   // 1 when behind nginx / a load balancer
+  quoteRateLimitPerHour: parseInt(env.QUOTE_RATE_LIMIT, 10) || 10,
+  limits: {
+    maxPlateIn: 24,
+    minLetterIn: 0.1,        // PLACEHOLDER: your engraver's practical minimum letter height (in)
+    maxItems: 200
+  }
+};

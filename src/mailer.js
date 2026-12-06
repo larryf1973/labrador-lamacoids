@@ -1,0 +1,97 @@
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const nodemailer = require('nodemailer');
+const { esc, TYPE_NAMES } = require('./engine');
+
+/*
+ * Three ways to send, chosen automatically:
+ *  1. RESEND_API_KEY set  -> Resend's HTTPS API (recommended on Render; no SMTP ports needed).
+ *  2. SMTP_HOST set       -> SMTP (ports 465/587 work on Render paid instances, not on Free).
+ *  3. neither             -> development: each message is saved as an .eml file in data/outbox.
+ */
+function createMailer(cfg) {
+  const mode = cfg.resendKey ? 'resend' : cfg.smtp.host ? 'smtp' : 'dev';
+  const live = mode !== 'dev';
+  const from = cfg.mailFrom || `${cfg.brand} <no-reply@localhost>`;
+  const outbox = path.join(cfg.dataDir, 'outbox');
+  const transport = mode === 'smtp'
+    ? nodemailer.createTransport({ host: cfg.smtp.host, port: cfg.smtp.port, secure: cfg.smtp.secure, auth: cfg.smtp.user ? { user: cfg.smtp.user, pass: cfg.smtp.pass } : undefined })
+    : nodemailer.createTransport({ streamTransport: true, buffer: true, newline: 'unix' });
+
+  async function sendResend(msg) {
+    const body = {
+      from, to: [msg.to], subject: msg.subject, text: msg.text, html: msg.html,
+      reply_to: msg.replyTo || undefined,
+      attachments: (msg.attachments || []).map((a) => ({ filename: a.filename, content: Buffer.from(a.content).toString('base64') }))
+    };
+    const r = await fetch('https://api.resend.com/emails', {
+      method: 'POST', headers: { Authorization: `Bearer ${cfg.resendKey}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+    });
+    if (!r.ok) throw new Error(`Resend ${r.status}: ${(await r.text()).slice(0, 300)}`);
+    return r.json();
+  }
+
+  async function send(msg) {
+    if (mode === 'resend') return sendResend(msg);
+    const info = await transport.sendMail({ from, ...msg });
+    if (mode === 'dev') {
+      fs.mkdirSync(outbox, { recursive: true });
+      const safe = String(msg.to).replace(/[^a-z0-9@.-]/gi, '_');
+      fs.writeFileSync(path.join(outbox, `${Date.now()}-${Math.random().toString(36).slice(2, 6)}-${safe}.eml`), info.message);
+    }
+    return info;
+  }
+
+  async function sendQuoteEmails({ quote, token, pdf, evaluated, appRows = [] }) {
+    const approveUrl = `${cfg.baseUrl}/approve/${token}`;
+    const c = quote.customer;
+    const attachment = { filename: `Proof-${quote.number}.pdf`, content: pdf, contentType: 'application/pdf' };
+    const money = (n) => new Intl.NumberFormat('en-CA', { style: 'currency', currency: 'CAD' }).format(n);
+    const total = money(evaluated.subtotal);
+    const results = { customer: false, shop: false };
+
+    // Shop copy first: you always hear about a request even if the customer's address bounces.
+    if (cfg.shopEmail) {
+      const itemsTxt = evaluated.items.map((it, i) => `${i + 1}. ${TYPE_NAMES[it.design.type]} ${it.L.W.toFixed(3)}" x ${it.L.H.toFixed(3)}" qty ${it.design.qty} @ ${money(it.unit)} = ${money(it.line)}${it.design.ref ? ' (ref ' + it.design.ref + ')' : ''}`).join('\n');
+      const appTxt = appRows.map(([k, v]) => `${k}: ${v}`).join('\n');
+      const d = quote.delivery;
+      const delivTxt = d.method === 'ship' ? `Ship to: ${d.name || c.name}, ${d.street}, ${d.city} ${d.province} ${d.postal}` : 'Pickup';
+      await send({
+        to: cfg.shopEmail, replyTo: c.email,
+        subject: `New quote request ${quote.number}: ${c.name}${c.company ? ' (' + c.company + ')' : ''} - ${total}`,
+        text: `Quote ${quote.number}\n\nCUSTOMER\n${c.name}${c.company ? ', ' + c.company : ''}\n${c.email}  ${c.phone || ''}\nPO: ${c.po || '-'}\n${delivTxt}\n\nAPPLICATION\n${appTxt}\n\nITEMS\n${itemsTxt}\n\nEstimated subtotal: ${total} (before HST and shipping)\n\nNotes:\n${c.notes || '-'}\n\nProof sheet PDF and full quote data (JSON) attached. Reply to this email to reach the customer.`,
+        html: `<h2>Quote ${esc(quote.number)}</h2><p><b>${esc(c.name)}</b>${c.company ? ', ' + esc(c.company) : ''}<br>${esc(c.email)} ${esc(c.phone || '')}<br>PO: ${esc(c.po || '-')}<br>${esc(delivTxt)}</p>
+<h3>Application</h3><table cellpadding="4">${appRows.map(([k, v]) => `<tr><td><b>${esc(k)}</b></td><td>${esc(v)}</td></tr>`).join('')}</table>
+<h3>Items</h3><pre>${esc(itemsTxt)}</pre><p><b>Estimated subtotal: ${esc(total)}</b> (before HST and shipping)</p><p>Notes: ${esc(c.notes || '-')}</p>`,
+        attachments: [attachment, { filename: `${quote.number}.json`, content: Buffer.from(JSON.stringify(quote, null, 2)), contentType: 'application/json' }]
+      });
+      results.shop = true;
+    }
+
+    if (cfg.sendCustomerCopy) {
+      await send({
+        to: c.email, replyTo: cfg.shopEmail || undefined,
+        subject: `${cfg.brand}: proof for quote ${quote.number}`,
+        text: `Hello ${c.name},\n\nThank you for your request. Your proof sheet is attached.\nEstimated subtotal: ${total} (before HST and shipping). We will confirm the final quote.\n\nIf the artwork is correct, approve it here: ${approveUrl}\nIf anything needs changing, reply to this email.\n\n${cfg.brand}`,
+        html: `<p>Hello ${esc(c.name)},</p><p>Thank you for your request. Your proof sheet is attached.</p><p>Estimated subtotal: <b>${esc(total)}</b> (before HST and shipping). We will confirm the final quote.</p><p>If the artwork is correct, <a href="${esc(approveUrl)}">approve it here</a>. If anything needs changing, reply to this email.</p><p>${esc(cfg.brand)}</p>`,
+        attachments: [attachment]
+      });
+      results.customer = true;
+    }
+    return results;
+  }
+
+  async function sendApprovalNotice({ quote }) {
+    if (!cfg.shopEmail) return;
+    await send({
+      to: cfg.shopEmail, replyTo: quote.customer.email,
+      subject: `Artwork APPROVED: quote ${quote.number}`,
+      text: `${quote.customer.name} approved the artwork for quote ${quote.number}. Confirm the final price, HST, shipping and payment before production.`
+    });
+  }
+
+  return { sendQuoteEmails, sendApprovalNotice, live, mode };
+}
+
+module.exports = { createMailer };

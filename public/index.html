@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Labrador Lamacoids - design and quote</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Allerta+Stencil&family=Arimo:wght@400;700&family=Cousine&family=Montserrat:wght@700&family=Oswald:wght@400;700&family=Roboto:wght@400;700&family=Saira+Stencil+One&family=Tinos:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+  <h1 id="brandName">Labrador Lamacoids</h1>
+  <span class="note">Lamacoid designer &amp; quote request</span>
+  <span class="sp"></span>
+  <button id="btnImport" class="sm">Import CSV</button>
+  <button id="btnExport" class="sm">Export CSV</button>
+  <button id="btnTemplate" class="sm">CSV template</button>
+  <input type="file" id="fileImport" accept=".csv,text/csv" class="hide">
+</header>
+
+<main>
+<!-- ============ DESIGN CONTROLS ============ -->
+<section id="controls">
+  <div class="card">
+    <h2>1 · What are you making?</h2>
+    <div class="tabs">
+      <label><input type="radio" name="type" value="nameplate" data-k="type">Panel tag / nameplate</label>
+      <label><input type="radio" name="type" value="pipe" data-k="type">Pipe tag</label>
+      <label><input type="radio" name="type" value="valve" data-k="type">Valve tag</label>
+      <label><input type="radio" name="type" value="ring" data-k="type">Ring tag (button / light)</label>
+    </div>
+  </div>
+
+  <div class="card only" data-only="pipe">
+    <h2>Pipe contents colour</h2>
+    <label class="note" style="display:block">Colour class
+      <select id="pipeClass" data-k="pipeClass"></select>
+    </label>
+    <div class="row" style="margin-top:10px">
+      <label>Flow arrow
+        <select data-k="arrow">
+          <option value="none">None</option><option value="right">Right →</option>
+          <option value="left">← Left</option><option value="both">← Both →</option>
+        </select>
+      </label>
+    </div>
+    <p class="note">Picking a class sets the laminate colour below. Confirm colours, letter heights and arrow rules against the standard your site follows (for example CGSB 24.3 or ASME A13.1).</p>
+  </div>
+
+  <div class="card only" data-only="nameplate,pipe">
+    <h2>2 · Text</h2>
+    <div class="lines" id="lines"></div>
+    <button id="addLine" class="sm">+ Line</button>
+    <div class="row" style="margin-top:12px">
+      <label>Font <select id="font" data-k="font"></select></label>
+      <label>Alignment
+        <select data-k="align"><option value="center">Centre</option><option value="left">Left</option><option value="right">Right</option></select>
+      </label>
+    </div>
+    <label class="inline"><input type="checkbox" data-k="caps"> All capitals</label>
+  </div>
+
+  <div class="card only" data-only="valve">
+    <h2>2 · Valve numbers</h2>
+    <div class="row">
+      <label>Top text<input type="text" data-k="vTop" maxlength="30"></label>
+      <label>Bottom text<input type="text" data-k="vBot" maxlength="30"></label>
+    </div>
+    <div class="row">
+      <label>Prefix<input type="text" data-k="vPrefix" maxlength="10"></label>
+      <label>First number<input type="number" data-k="vStart" data-num min="0" step="1"></label>
+      <label>How many<input type="number" data-k="vCount" data-num min="1" max="500" step="1"></label>
+      <label>Min. digits<input type="number" data-k="vDigits" data-num min="1" max="6" step="1"></label>
+    </div>
+    <div class="row">
+      <label>Font <select id="font2" data-k="font"></select></label>
+    </div>
+    <p class="note" id="valveRun"></p>
+  </div>
+
+  <div class="card only" data-only="ring">
+    <h2>2 · Ring tag text</h2>
+    <p class="note">For push-buttons, selector switches and pilot lights. Text goes above and below the mounting hole.</p>
+    <div class="row">
+      <label>Above the hole<input type="text" data-k="rTop" maxlength="30"></label>
+      <label>Below the hole<input type="text" data-k="rBot" maxlength="30"></label>
+    </div>
+    <div class="row">
+      <label>Font <select id="font3" data-k="font"></select></label>
+    </div>
+    <label class="inline"><input type="checkbox" data-k="caps"> All capitals</label>
+  </div>
+
+  <div class="card">
+    <h2>3 · Size</h2>
+    <div class="row only" data-only="nameplate,pipe">
+      <label>Size by
+        <select data-k="sizeBy"><option value="plate">Plate size (letters auto-fit)</option><option value="letter">Letter height (plate grows to fit)</option></select>
+      </label>
+    </div>
+    <div class="row only" data-only="nameplate,pipe" id="rowPlate">
+      <label>Width (in)<input type="number" data-k="w" data-num min="0.5" max="24" step="0.0625"></label>
+      <label>Height (in)<input type="number" data-k="h" data-num min="0.5" max="24" step="0.0625"></label>
+      <label>Preset
+        <select id="preset"><option value="">Choose…</option></select>
+      </label>
+    </div>
+    <div class="row only" data-only="nameplate,pipe" id="rowLetter">
+      <label>Letter height (in)
+        <input type="number" data-k="letterH" data-num min="0.0625" max="4" step="0.0625" list="letterList">
+        <datalist id="letterList"><option value="0.125"><option value="0.1875"><option value="0.25"><option value="0.375"><option value="0.5"><option value="0.75"><option value="1"></datalist>
+      </label>
+    </div>
+    <div class="row only" data-only="valve">
+      <label>Shape
+        <select data-k="shape"><option value="round">Round</option><option value="square">Square</option><option value="octagon">Octagon</option></select>
+      </label>
+      <label>Diameter / side (in)<input type="number" data-k="dia" data-num min="0.75" max="6" step="0.0625"></label>
+    </div>
+    <div class="row only" data-only="ring">
+      <label>Button / light size
+        <select data-k="button" data-num><option value="22">22 mm (22.5 mm hole)</option><option value="30">30 mm (30.5 mm hole)</option></select>
+      </label>
+      <label>Shape
+        <select data-k="ringShape"><option value="round">Round</option><option value="rect">Rectangular</option></select>
+      </label>
+    </div>
+    <div class="row only" data-only="ring" id="rowRingRound">
+      <label>Outside diameter (in)<input type="number" data-k="ringDia" data-num min="1.25" max="6" step="0.0625"></label>
+    </div>
+    <div class="row only" data-only="ring" id="rowRingRect">
+      <label>Width (in)<input type="number" data-k="w" data-num min="0.5" max="24" step="0.0625"></label>
+      <label>Height (in)<input type="number" data-k="h" data-num min="0.5" max="24" step="0.0625"></label>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>4 · Colour</h2>
+    <div class="row">
+      <label>Laminate (face / engraved letters)<select id="combo" data-k="combo"></select></label>
+    </div>
+    <p class="note">Standard industrial colours, stocked in 1/16" and 1/8". Need a colour not listed? Ask in the notes.</p>
+  </div>
+
+  <div class="card">
+    <h2>5 · Finish</h2>
+    <div class="row">
+      <label>Thickness
+        <select data-k="thick" data-num><option value="0.0625">1/16"</option><option value="0.125">1/8"</option></select>
+      </label>
+      <label id="lblHoles">Screw holes
+        <select data-k="holes" data-num><option value="0">None</option><option value="2">2 (one each end)</option><option value="4">4 (corners)</option></select>
+      </label>
+      <label id="lblCorners">Corners
+        <select data-k="radius" data-num><option value="0">Square</option><option value="0.0625">1/16" radius</option><option value="0.125">1/8" radius</option><option value="0.25">1/4" radius</option></select>
+      </label>
+    </div>
+    <div class="row only" data-only="nameplate,pipe,valve" id="rowHole">
+      <label>Hole dia. (in)<input type="number" data-k="holeDia" data-num min="0.0625" max="0.5" step="0.03125"></label>
+      <label>Edge inset (in)<input type="number" data-k="inset" data-num min="0.0625" max="1" step="0.03125"></label>
+    </div>
+    <label class="inline"><input type="checkbox" data-k="bevel"> Bevelled edge</label>
+    <label class="inline" style="margin-top:6px"><input type="checkbox" data-k="adhesive"> Adhesive back (+$0.50/sq in)</label>
+    <p class="note">Price: $1.40 per square inch of engraved laminate (overall width × height). Holes and radius corners are included at no charge.</p>
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <label>Quantity<input type="number" data-k="qty" data-num min="1" max="10000" step="1"></label>
+      <label>Your reference / tag ID<input type="text" data-k="ref" maxlength="60"></label>
+    </div>
+    <div class="row">
+      <button id="btnAdd" class="pri">Add to list</button>
+      <button id="btnCancelEdit" class="hide">Cancel edit</button>
+      <button id="btnReset">Reset</button>
+    </div>
+    <div class="warn" id="warn"></div>
+  </div>
+</section>
+
+<!-- ============ PREVIEW + ORDER + QUOTE ============ -->
+<section>
+  <div class="card">
+    <h2>Preview</h2>
+    <div class="row" style="margin-bottom:8px">
+      <label style="max-width:200px">Zoom
+        <select id="zoom"><option value="fit">Fit to window</option><option value="1">100% (≈ actual size)</option><option value="2">200%</option></select>
+      </label>
+    </div>
+    <div class="stage" id="stage"></div>
+    <div class="stats">
+      <div>Plate<b id="stSize">—</b></div>
+      <div>Letter height<b id="stLetter">—</b></div>
+      <div>Area<b id="stArea">—</b></div>
+      <div>Unit estimate<b id="stUnit">—</b></div>
+    </div>
+    <p class="note">On-screen colours and font rendering are approximate. A PDF proof is issued for approval before production.</p>
+  </div>
+
+  <div class="card">
+    <h2>Your list</h2>
+    <div id="emptyList" class="note">No items yet. Design a plate and press “Add to list”.</div>
+    <table id="listTable" class="hide">
+      <thead><tr><th>Preview</th><th>Details</th><th class="num">Qty</th><th class="num">Unit</th><th class="num">Line</th><th></th></tr></thead>
+      <tbody id="listBody"></tbody>
+    </table>
+    <div class="tot hide" id="totRow"><span>Estimated subtotal (before HST &amp; shipping)</span><b id="subtotal">$0.00</b></div>
+    <div class="row" style="margin-top:10px">
+      <button id="btnProof">Print / save draft proof sheet</button>
+      <button id="btnClear">Clear list</button>
+    </div>
+  </div>
+
+  <form class="card" id="quoteForm" novalidate>
+    <h2>Request a quote</h2>
+    <div class="row">
+      <label>Company<input type="text" id="cCompany" maxlength="120" autocomplete="organization"></label>
+      <label>Contact name *<input type="text" id="cName" maxlength="120" autocomplete="name" required></label>
+    </div>
+    <div class="row">
+      <label>Email *<input type="email" id="cEmail" maxlength="160" autocomplete="email" required></label>
+      <label>Phone<input type="tel" id="cPhone" maxlength="40" autocomplete="tel"></label>
+      <label>PO / reference<input type="text" id="cPO" maxlength="60"></label>
+    </div>
+    <fieldset class="app">
+      <legend>About your application</legend>
+      <p class="note">These answers help us confirm the right material and mounting for where the tags will live.</p>
+      <div class="row">
+        <label>What will the tags be used for? *<textarea id="aPurpose" rows="2" maxlength="500" placeholder="e.g. labelling a new MCC and starter buckets in a pump house"></textarea></label>
+      </div>
+      <div class="row">
+        <label>Industry / site type<input type="text" id="aIndustry" maxlength="80" placeholder="e.g. hydro, mining, water treatment"></label>
+        <label>Standard or spec to follow<input type="text" id="aStandard" maxlength="120" placeholder="e.g. CSA C22.1, owner spec"></label>
+      </div>
+      <div class="row">
+        <label>Indoor or outdoor? *
+          <select id="aLocation"><option value="">Choose…</option><option value="indoor">Indoor</option><option value="outdoor">Outdoor</option><option value="both">Both</option></select>
+        </label>
+        <label>Direct sunlight / UV? *
+          <select id="aSunlight"><option value="">Choose…</option><option value="no">No</option><option value="some">Some</option><option value="full">Full sun</option></select>
+        </label>
+        <label>Temperature range *
+          <select id="aTemperature"><option value="">Choose…</option><option value="normal">Normal (0 to 40 °C)</option><option value="cold">Cold (down to −40 °C)</option><option value="hot">Hot (above 60 °C)</option><option value="wide">Wide swings (−40 to 60+ °C)</option><option value="unsure">Not sure</option></select>
+        </label>
+      </div>
+      <div class="row">
+        <label>Mounting surface *
+          <select id="aSurface"><option value="">Choose…</option><option value="painted-metal">Painted metal</option><option value="stainless">Stainless / bare metal</option><option value="plastic">Plastic enclosure</option><option value="powder-coat">Textured / powder coat</option><option value="curved">Curved surface or pipe</option><option value="not-adhesive">Not adhesive mounted (screws, chain, ties)</option><option value="other">Other (explain in notes)</option></select>
+        </label>
+        <label>Hazardous (classified) location? *
+          <select id="aHazardous"><option value="">Choose…</option><option value="no">No</option><option value="yes">Yes</option><option value="unsure">Not sure</option></select>
+        </label>
+        <label>Needed by<input type="date" id="aNeededBy"></label>
+      </div>
+      <div class="note" style="margin-top:6px">Exposure (tick all that apply)</div>
+      <div class="checks" id="aExposure">
+        <label class="inline"><input type="checkbox" value="water"> Rain / water</label>
+        <label class="inline"><input type="checkbox" value="washdown"> Washdown / pressure wash</label>
+        <label class="inline"><input type="checkbox" value="oil"> Oils / fuels</label>
+        <label class="inline"><input type="checkbox" value="solvent"> Solvents / cleaners</label>
+        <label class="inline"><input type="checkbox" value="salt"> Salt / marine</label>
+        <label class="inline"><input type="checkbox" value="abrasion"> Abrasion / handling</label>
+        <label class="inline"><input type="checkbox" value="chemical"> Corrosive chemicals</label>
+      </div>
+    </fieldset>
+    <div class="row">
+      <label>Notes<textarea id="cNotes" rows="3" maxlength="2000" placeholder="Tag list, drawings, anything else we should know"></textarea></label>
+    </div>
+    <div class="row">
+      <label class="inline"><input type="radio" name="deliv" value="pickup" checked> Pickup</label>
+      <label class="inline"><input type="radio" name="deliv" value="ship"> Ship</label>
+    </div>
+    <div id="pickupInfo" class="note"></div>
+    <div id="shipFields" class="hide">
+      <div class="row">
+        <label>Ship-to name<input type="text" id="sName" maxlength="120"></label>
+        <label>Street address<input type="text" id="sStreet" maxlength="160" autocomplete="street-address"></label>
+      </div>
+      <div class="row">
+        <label>City<input type="text" id="sCity" maxlength="80"></label>
+        <label>Province<select id="sProv"></select></label>
+        <label>Postal code<input type="text" id="sPostal" maxlength="7" placeholder="A1A 1A1"></label>
+      </div>
+    </div>
+    <div class="hp" aria-hidden="true"><label>Website<input type="text" id="hpWebsite" tabindex="-1" autocomplete="off"></label></div>
+    <label class="inline" style="margin-top:8px"><input type="checkbox" id="cConsent"> I understand prices are estimates and a proof will be sent for approval before production.</label>
+    <div class="row" style="margin-top:12px"><button type="submit" class="pri" id="btnSubmit">Submit quote request</button></div>
+    <div id="submitMsg"></div>
+  </form>
+</section>
+</main>
+
+<script src="/app.js"></script>
+</body>
+</html>

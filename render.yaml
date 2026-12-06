@@ -1,0 +1,43 @@
+# Render Blueprint: Render reads this file to create the web service, disk and settings.
+# Secrets marked "sync: false" are typed into the Render dashboard, never stored in GitHub.
+services:
+  - type: web
+    name: labrador-lamacoids
+    runtime: node
+    plan: starter            # paid plan needed for the disk (quote records) and SMTP; ~US$7/month
+    region: virginia         # closest Render region to Newfoundland and Labrador
+    buildCommand: npm ci --omit=dev
+    startCommand: node server.js
+    healthCheckPath: /healthz
+    autoDeploy: true         # every push to GitHub redeploys the site
+    disk:
+      name: quotes-data
+      mountPath: /var/data
+      sizeGB: 1
+    domains:
+      - labrador-lamacoids.biglandventures.ca
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: DATA_DIR
+        value: /var/data
+      - key: TRUST_PROXY
+        value: "1"
+      - key: BRAND_NAME
+        value: Labrador Lamacoids
+      - key: BASE_URL
+        value: https://labrador-lamacoids.biglandventures.ca
+      - key: PICKUP_TEXT
+        value: Local pickup can be arranged. We will confirm details with your quote.
+      - key: SEND_CUSTOMER_COPY
+        value: "true"
+      - key: SHOP_EMAIL
+        sync: false
+      - key: MAIL_FROM
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: ADMIN_USER
+        sync: false
+      - key: ADMIN_PASS
+        generateValue: true

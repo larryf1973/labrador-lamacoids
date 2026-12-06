@@ -1,0 +1,145 @@
+'use strict';
+const PDFDocument = require('pdfkit');
+const SVGtoPDF = require('svg-to-pdfkit');
+const fonts = require('./fonts');
+const engine = require('./engine');
+
+const money = (n) => new Intl.NumberFormat('en-CA', { style: 'currency', currency: 'CAD' }).format(n);
+const frac = (x) => {
+  const s = Math.round(x * 16), whole = Math.floor(s / 16), r = s % 16;
+  if (!r) return String(whole);
+  let n = r, d = 16; while (n % 2 === 0) { n /= 2; d /= 2; }
+  return (whole ? whole + ' ' : '') + n + '/' + d;
+};
+const mm = (inch) => `${(inch * 25.4).toFixed(1)} mm`;
+const TYPE_ORDER = ['nameplate', 'pipe', 'valve', 'ring'];
+const SECTION = { nameplate: 'Panel tags / nameplates', pipe: 'Pipe tags', valve: 'Valve tags', ring: 'Ring tags (push-buttons and pilot lights)' };
+
+/** Specification rows for one evaluated item. */
+function specRows(it) {
+  const d = it.design, L = it.L;
+  const text = engine.activeLines(d).map((l) => l.text).join('  /  ');
+  const rows = [
+    ['Overall size', `${frac(L.W)}" x ${frac(L.H)}"  (${mm(L.W)} x ${mm(L.H)})`],
+    ['Priced area', `${it.areaSqIn.toFixed(2)} sq in`],
+    ['Material', `${d.thick === 0.0625 ? '1/16" (1.6 mm)' : '1/8" (3.2 mm)'} two-ply engraving laminate`],
+    ['Colour', `${d.combo} (face / engraved letters)`],
+    ['Text', text || '-'],
+    ['Font / letter height', `${d.font}, ${frac(L.C)}" (${mm(L.C)}) cap height`]
+  ];
+  if (d.type === 'valve') rows.push(['Shape', `${d.shape[0].toUpperCase() + d.shape.slice(1)}, ${frac(d.dia)}" ${d.shape === 'round' ? 'diameter' : 'across flats'}`]);
+  if (d.type === 'ring') rows.push(['Shape / button hole', `${d.ringShape === 'round' ? 'Round' : 'Rectangular'}, ${d.button} mm operator (${(engine.RING_HOLES[d.button] * 25.4).toFixed(1)} mm hole, centred)`]);
+  if (d.type === 'pipe') rows.push(['Flow arrow', { none: 'None', left: 'Left', right: 'Right', both: 'Both directions' }[d.arrow]]);
+  if (d.type !== 'ring') rows.push(['Holes', d.holes ? `${d.type === 'valve' ? 1 : d.holes} x ${frac(d.holeDia)}" dia., ${frac(d.inset)}" from edge to centre` : 'None']);
+  if (d.type === 'nameplate' || d.type === 'pipe' || (d.type === 'ring' && d.ringShape === 'rect')) rows.push(['Corners', d.radius ? `${frac(d.radius)}" radius` : 'Square']);
+  rows.push(['Edge', d.bevel ? 'Bevelled' : 'Square cut']);
+  rows.push(['Mounting', d.adhesive ? 'Adhesive back' : 'No adhesive']);
+  if (d.ref) rows.push(['Your reference', d.ref]);
+  rows.push(['Quantity / price', `${d.qty} @ ${money(it.unit)} = ${money(it.line)}   ($${it.ratePerSqIn.toFixed(2)}/sq in)`]);
+  return rows;
+}
+
+/**
+ * Proof sheet PDF: cover page (customer, application, order summary) then one section per tag
+ * type, each item drawn at actual size (scaled down only if wider than the page) with its specs.
+ */
+function buildProofPDF({ brand, quote, evaluated, appRows = [] }) {
+  return new Promise((resolve, reject) => {
+    const doc = new PDFDocument({ size: 'LETTER', margin: 50, bufferPages: true, info: { Title: `Proof ${quote.number}`, Author: brand } });
+    const chunks = [];
+    doc.on('data', (c) => chunks.push(c));
+    doc.on('end', () => resolve(Buffer.concat(chunks)));
+    doc.on('error', reject);
+
+    const regName = {};
+    Object.entries(fonts.FONTS).forEach(([key, f]) => {
+      const name = `${f.fam}-${f.w}`;
+      if (!regName[name]) { doc.registerFont(name, fonts.filePath(key)); regName[name] = true; }
+    });
+    const fontCallback = (family, bold) => {
+      const fam = String(family).split(',')[0].replace(/["']/g, '').trim();
+      return [`${fam}-${bold ? 700 : 400}`, `${fam}-400`, `${fam}-700`].find((n) => regName[n]) || 'Helvetica';
+    };
+
+    const left = 50, pageW = doc.page.width - 100, bottom = () => doc.page.height - 60;
+    const ensure = (h) => { if (doc.y + h > bottom()) doc.addPage(); };
+    function kv(rows, keyW = 130, size = 9.5) {
+      rows.forEach(([k, v]) => {
+        const h = Math.max(doc.font('Helvetica').fontSize(size).heightOfString(String(v), { width: pageW - keyW }), 12);
+        ensure(h + 2);
+        const y = doc.y;
+        doc.font('Helvetica-Bold').fontSize(size).fillColor('#333').text(k, left, y, { width: keyW - 8 });
+        doc.font('Helvetica').fillColor('#000').text(String(v), left + keyW, y, { width: pageW - keyW });
+        doc.y = y + h + 2; doc.x = left;
+      });
+    }
+    const heading = (t, size = 13) => { doc.moveDown(0.6); ensure(40); doc.font('Helvetica-Bold').fontSize(size).fillColor('#0b3d6e').text(t, left); doc.moveTo(left, doc.y + 2).lineTo(left + pageW, doc.y + 2).strokeColor('#0b3d6e').lineWidth(0.7).stroke(); doc.moveDown(0.5); doc.fillColor('#000'); };
+
+    // ---- Cover ----
+    doc.font('Helvetica-Bold').fontSize(20).fillColor('#0b3d6e').text(brand);
+    doc.font('Helvetica').fontSize(12).fillColor('#333').text(`Proof sheet and specifications - quote ${quote.number}`);
+    doc.text(`Date: ${quote.created_at.slice(0, 10)}`);
+    doc.moveDown(0.5).fillColor('#b3261e').font('Helvetica-Bold').fontSize(10)
+      .text('DRAFT - NOT APPROVED FOR PRODUCTION. Check spelling, sizes, colours, holes and mounting carefully before approving.');
+    doc.fillColor('#000');
+
+    const c = quote.customer, dl = quote.delivery;
+    heading('Customer');
+    kv([['Name', c.name], ['Company', c.company || '-'], ['Email', c.email], ['Phone', c.phone || '-'], ['PO / reference', c.po || '-'],
+      ['Delivery', dl.method === 'ship' ? `Ship to ${dl.name || c.name}, ${dl.street}, ${dl.city} ${dl.province} ${dl.postal}` : 'Pickup']]);
+    if (appRows.length) { heading('Application and environment'); kv(appRows); }
+    if (c.notes) { heading('Notes'); doc.font('Helvetica').fontSize(9.5).text(c.notes, { width: pageW }); }
+
+    heading('Order summary');
+    const cols = [[left, 24, '#'], [left + 24, 150, 'Type'], [left + 174, 120, 'Size (in)'], [left + 294, 50, 'Qty'], [left + 344, 80, 'Unit'], [left + 424, 88, 'Line']];
+    const row = (vals, bold) => {
+      ensure(14); const y = doc.y;
+      doc.font(bold ? 'Helvetica-Bold' : 'Helvetica').fontSize(9.5);
+      vals.forEach((v, i) => doc.text(String(v), cols[i][0], y, { width: cols[i][1] - 4, align: i >= 3 ? 'right' : 'left' }));
+      doc.y = y + 14; doc.x = left;
+    };
+    row(cols.map((x) => x[2]), true);
+    const ordered = [];
+    TYPE_ORDER.forEach((t) => evaluated.items.forEach((it, i) => { if (it.design.type === t) ordered.push({ it, n: i + 1 }); }));
+    ordered.forEach(({ it, n }) => row([n, engine.TYPE_NAMES[it.design.type].replace(' (push-button / light)', ''), `${frac(it.L.W)} x ${frac(it.L.H)}`, it.design.qty, money(it.unit), money(it.line)]));
+    doc.moveDown(0.3);
+    doc.font('Helvetica-Bold').fontSize(11).text(`Estimated subtotal: ${money(evaluated.subtotal)}  (before HST and shipping)`, left, doc.y, { width: pageW, align: 'right' });
+    doc.font('Helvetica').fontSize(8.5).fillColor('#555').text('Pricing: $1.40 per sq in of engraved laminate, plus $0.50 per sq in for adhesive backing. Area is the overall width x height of each tag. Holes and radius corners are included. This is an estimate; the final quote is confirmed after review.', left, doc.y + 4, { width: pageW });
+    doc.fillColor('#000');
+
+    // ---- One section per tag type ----
+    TYPE_ORDER.forEach((t) => {
+      const group = ordered.filter((o) => o.it.design.type === t);
+      if (!group.length) return;
+      doc.addPage();
+      heading(SECTION[t], 15);
+      group.forEach(({ it, n }) => {
+        const d = it.design, L = it.L;
+        const scale = Math.min(1, pageW / (L.W * 72), 4.5 * 72 / (L.H * 72));
+        const h = L.H * 72 * scale;
+        ensure(h + 230);
+        doc.font('Helvetica-Bold').fontSize(11.5).text(`Item ${n}${d.ref ? ' - ' + d.ref : ''}`, left);
+        doc.moveDown(0.3);
+        const y = doc.y;
+        SVGtoPDF(doc, engine.plateSVG(d, L, { pt: true }), left, y, { width: L.W * 72 * scale, height: h, preserveAspectRatio: 'xMinYMin meet', fontCallback, assumePt: true });
+        doc.y = y + h + 4; doc.x = left;
+        doc.font('Helvetica-Oblique').fontSize(8).fillColor('#555').text(scale < 1 ? `Drawn at ${Math.round(scale * 100)}% of actual size.` : 'Drawn at actual size (print at 100%, no scaling).');
+        doc.fillColor('#000').moveDown(0.3);
+        kv(specRows(it));
+        doc.moveDown(0.8);
+      });
+    });
+
+    // Footer with page numbers.
+    const range = doc.bufferedPageRange();
+    for (let i = 0; i < range.count; i++) {
+      doc.switchToPage(range.start + i);
+      doc.page.margins.bottom = 0;
+      doc.font('Helvetica').fontSize(8).fillColor('#777')
+        .text(`${brand} - quote ${quote.number} - page ${i + 1} of ${range.count}`, left, doc.page.height - 40, { width: pageW, align: 'center', lineBreak: false });
+    }
+    doc.end();
+  });
+}
+
+module.exports = { buildProofPDF, specRows };
