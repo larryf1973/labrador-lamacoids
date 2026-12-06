@@ -116,7 +116,7 @@ function accountMenu() {
 /* ---------- jobs ---------- */
 function setCurrentJob(job, { keepItems = false } = {}) {
   currentJob = { id: job.id, name: job.name, reference: job.reference || '', notes: job.notes || '', editable: !!job.editable, quote: job.quote || null };
-  if (!keepItems) items = (job.items || []).map((d) => ({ id: uid(), d: Object.assign(clone(DEFAULT), d) }));
+  if (!keepItems) items = (job.items || []).map((d) => ({ id: uid(), d: normalizeDesign(Object.assign(clone(DEFAULT), d)) }));
   jobDirty = false;
   saveItems(true); renderList();
 }

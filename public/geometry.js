@@ -114,12 +114,22 @@
   function tieSlot(d) {
     return { len: d.tieW + TIE_CLEAR_LEN, wid: Math.max(TIE_MIN_WID, d.tieT + TIE_CLEAR_WID) };
   }
+  /**
+   * Slot centre positions. tieX = left/right edge to slot centre, tieY = top/bottom edge to slot centre
+   * (valve tags: top edge only). 0 or blank = automatic: 1/8" from the side edges, pair centred on the height.
+   */
+  function tiePos(d, W, H) {
+    const s = tieSlot(d);
+    const autoY = d.type === 'valve' ? TIE_EDGE + s.wid / 2 : H / 2 - TIE_BRIDGE / 2 - s.wid / 2;
+    return { cx: d.tieX > 0 ? d.tieX : TIE_EDGE + s.len / 2, cy: d.tieY > 0 ? d.tieY : autoY, autoX: !(d.tieX > 0), autoY: !(d.tieY > 0) };
+  }
   /** Slot rectangles {x,y,w,h}. Plates: a pair at each end (tie passes behind the plate and over the bridge). Valve: one slot at the top. */
   function tieSlots(d, W, H) {
-    const s = tieSlot(d);
-    if (d.type === 'valve') return [{ x: W / 2 - s.len / 2, y: TIE_EDGE, w: s.len, h: s.wid }];
-    const dy = TIE_BRIDGE / 2 + s.wid / 2, out = [];
-    [TIE_EDGE, W - TIE_EDGE - s.len].forEach((x) => [H / 2 - dy, H / 2 + dy].forEach((cy) => out.push({ x, y: cy - s.wid / 2, w: s.len, h: s.wid })));
+    const s = tieSlot(d), p = tiePos(d, W, H);
+    const rect = (cx, cy) => ({ x: cx - s.len / 2, y: cy - s.wid / 2, w: s.len, h: s.wid });
+    if (d.type === 'valve') return [rect(W / 2, p.cy)];
+    const out = [];
+    [p.cx, W - p.cx].forEach((cx) => [p.cy, H - p.cy].forEach((cy) => out.push(rect(cx, cy))));
     return out;
   }
 
@@ -176,6 +186,8 @@
    * boldOf() (optional) returns { m, font } for the bold weight of the same family, or null if none.
    */
   function layout(d, m, font, boldOf) {
+    // Valve and ring tags have one Bold switch for all their text.
+    if ((d.type === 'valve' || d.type === 'ring') && d.boldAll && boldOf) { const bo = boldOf(); if (bo) { m = bo.m; font = bo.font; } }
     if (d.type === 'ring') return ringLayout(d, m, font);
     let ls = activeLines(d);
     const placeholder = !ls.length;
@@ -191,7 +203,8 @@
     const isValve = d.type === 'valve';
     const tie = d.mount === 'tie', screws = hasHoles(d), hd = holeDiaOf(d);
     const slot = tie ? tieSlot(d) : null;
-    const holeX = isValve ? 0 : screws ? d.inset + hd / 2 + 0.06 : tie ? TIE_EDGE + slot.len + 0.06 : 0;
+    const tieCX = tie ? (d.tieX > 0 ? d.tieX : TIE_EDGE + slot.len / 2) : 0;
+    const holeX = isValve ? 0 : screws ? d.inset + hd / 2 + 0.06 : tie ? tieCX + slot.len / 2 + 0.06 : 0;
     const arrow = d.type === 'pipe' ? d.arrow : 'none';
     const hasL = arrow === 'left' || arrow === 'both', hasR = arrow === 'right' || arrow === 'both';
     let W, H, C, mx, my, arrowLen = 0, resL, resR, top, availW, availH;
@@ -203,7 +216,7 @@
     if (isValve) {
       W = H = d.dia;
       const k = { round: 0.62, octagon: 0.7, square: 0.86 }[d.shape] || 0.7;
-      const holeZone = screws ? d.inset + hd / 2 + 0.05 : tie ? TIE_EDGE + slot.wid + 0.06 : 0;
+      const holeZone = screws ? d.inset + hd / 2 + 0.05 : tie ? (d.tieY > 0 ? d.tieY : TIE_EDGE + slot.wid / 2) + slot.wid / 2 + 0.06 : 0;
       availW = k * W;
       top = Math.max(holeZone, (H - k * H) / 2);
       availH = H - (H - k * H) / 2 - top;
@@ -218,7 +231,7 @@
       if (logo) { logoH = LOGO_LETTER[d.logoSize] * C; logoW = logoH * aspect; logoGap = 0.5 * C; }
       W = Math.max(0.5, d.minW || 0, Math.ceil((Math.max(kW * C, logoW) + resL + resR) * 16) / 16);
       H = Math.max(0.5, d.minH || 0, Math.ceil((kH * C + logoH + logoGap + 2 * my) * 16) / 16);
-      if (tie) H = Math.max(H, Math.ceil((2 * slot.wid + TIE_BRIDGE + 0.16) * 16) / 16);
+      if (tie) H = Math.max(H, Math.ceil((d.tieY > 0 ? 2 * d.tieY + slot.wid + 0.1 : 2 * slot.wid + TIE_BRIDGE + 0.16) * 16) / 16);
       availW = W - resL - resR; availH = H - 2 * my; top = my;
     } else {
       W = d.w; H = d.h;
@@ -279,10 +292,18 @@
     const hd = holeDiaOf(d);
     if (d.type !== 'ring' && d.type !== 'valve' && hasHoles(d) &&
       (d.inset * 2 + hd > L.W || (d.holes === 4 && d.inset * 2 + hd > L.H))) return `${d.mount === 'rivets' ? 'Rivet' : 'Screw'} holes do not fit this tag size.`;
-    if (d.mount === 'tie') {
-      const s = tieSlot(d);
-      if (d.type === 'valve' && s.len > 0.7 * L.W) return 'Tie-wrap slot is too wide for this valve tag. Use a larger tag or a narrower tie.';
-      if (d.type !== 'valve' && (2 * (TIE_EDGE + s.len) + 0.25 > L.W || 2 * s.wid + TIE_BRIDGE + 0.12 > L.H)) return 'Tie-wrap slots do not fit this tag size.';
+    if (d.mount === 'tie' && d.type !== 'ring') {
+      const s = tieSlot(d), p = tiePos(d, L.W, L.H), EDGE = 0.04, BRIDGE = 0.1;
+      if (d.type === 'valve') {
+        if (s.len > 0.7 * L.W) return 'Tie-wrap slot is too wide for this valve tag. Use a larger tag or a narrower tie.';
+        if (p.cy - s.wid / 2 < EDGE) return 'Tie-wrap slot is too close to the top edge.';
+        if (p.cy + s.wid / 2 > L.H / 2) return 'Tie-wrap slot is too far from the top edge (past the middle of the tag).';
+      } else {
+        if (p.cx - s.len / 2 < EDGE) return 'Tie-wrap slots are too close to the left and right edges.';
+        if (2 * (p.cx + s.len / 2) + 0.25 > L.W) return 'Tie-wrap slots do not fit this tag width. Move them closer to the edges or make the tag longer.';
+        if (p.cy - s.wid / 2 < EDGE) return 'Tie-wrap slots are too close to the top and bottom edges.';
+        if (L.H - 2 * p.cy - s.wid < BRIDGE) return 'Tie-wrap slots at each end would run together. Move them closer to the top and bottom edges or make the tag taller.';
+      }
     }
     return '';
   }
@@ -376,5 +397,5 @@
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${f4(W)} ${f4(H)}" width="${wa}" height="${ha}">${defs ? '<defs>' + defs + '</defs>' : ''}${shape}${logoSvg}${txt}${arr}${holes}</svg>`;
   }
 
-  return { MM, PIPE_NPS, pipeSuggestion, ITALIC_SLANT, COMBOS, RIVETS, holeDiaOf, comboLabel, RING_BUTTONS, RING_ROUND_MM, RING_PRESETS, TIE_PRESETS, TYPE_NAMES, esc, activeLines, tieSlot, tieSlots, layout, fitProblem, plateSVG };
+  return { MM, tiePos, PIPE_NPS, pipeSuggestion, ITALIC_SLANT, COMBOS, RIVETS, holeDiaOf, comboLabel, RING_BUTTONS, RING_ROUND_MM, RING_PRESETS, TIE_PRESETS, TYPE_NAMES, esc, activeLines, tieSlot, tieSlots, layout, fitProblem, plateSVG };
 });

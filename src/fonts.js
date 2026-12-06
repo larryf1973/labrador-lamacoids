@@ -17,6 +17,7 @@ const FONTS = {
   'Arimo Bold': { fam: 'Arimo', w: 700, pkg: 'arimo' },
   'Roboto': { fam: 'Roboto', w: 400, pkg: 'roboto' },
   'Roboto Bold': { fam: 'Roboto', w: 700, pkg: 'roboto' },
+  'Montserrat': { fam: 'Montserrat', w: 400, pkg: 'montserrat' },
   'Montserrat Bold': { fam: 'Montserrat', w: 700, pkg: 'montserrat' },
   'Oswald (condensed)': { fam: 'Oswald', w: 400, pkg: 'oswald' },
   'Oswald Bold (condensed)': { fam: 'Oswald', w: 700, pkg: 'oswald' },
@@ -27,6 +28,12 @@ const FONTS = {
   'Saira Stencil One': { fam: 'Saira Stencil One', w: 400, pkg: 'saira-stencil-one' },
   'Allerta Stencil': { fam: 'Allerta Stencil', w: 400, pkg: 'allerta-stencil' }
 };
+
+/*
+ * Fonts offered to customers: regular weights only (bold is a per-line style that uses the family's
+ * bold file above). Bold and stencil entries stay registered so older saved designs still render.
+ */
+const MENU = ['Arimo', 'Roboto', 'Montserrat', 'Oswald (condensed)', 'Tinos (serif)', 'Cousine (mono)'];
 
 const FONT_DIR = path.join(__dirname, '..', 'fonts');
 const cache = new Map();
@@ -44,7 +51,7 @@ function resolveFile(key) {
 }
 
 function load(key) {
-  if (!FONTS[key]) key = 'Arimo Bold';
+  if (!FONTS[key]) key = 'Arimo';
   if (!cache.has(key)) {
     const file = resolveFile(key);
     const font = fontkit.openSync(file);
@@ -70,4 +77,4 @@ function boldKey(key) {
   return Object.keys(FONTS).find((k) => FONTS[k].fam === f.fam && FONTS[k].w === 700) || null;
 }
 
-module.exports = { FONTS, metrics, filePath, verifyAll, boldKey };
+module.exports = { FONTS, MENU, metrics, filePath, verifyAll, boldKey };

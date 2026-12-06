@@ -32,12 +32,27 @@ const KIND = { nameplate: 'Panel tag', pipe: 'Pipe label', valve: 'Valve tag', r
 const FONTS = {
   'Arimo': { fam: 'Arimo', w: 400 }, 'Arimo Bold': { fam: 'Arimo', w: 700 },
   'Roboto': { fam: 'Roboto', w: 400 }, 'Roboto Bold': { fam: 'Roboto', w: 700 },
-  'Montserrat Bold': { fam: 'Montserrat', w: 700 },
+  'Montserrat': { fam: 'Montserrat', w: 400 }, 'Montserrat Bold': { fam: 'Montserrat', w: 700 },
   'Oswald (condensed)': { fam: 'Oswald', w: 400 }, 'Oswald Bold (condensed)': { fam: 'Oswald', w: 700 },
   'Tinos (serif)': { fam: 'Tinos', w: 400 }, 'Tinos Bold (serif)': { fam: 'Tinos', w: 700 },
   'Cousine (mono)': { fam: 'Cousine', w: 400 }, 'Cousine Bold (mono)': { fam: 'Cousine', w: 700 },
   'Saira Stencil One': { fam: 'Saira Stencil One', w: 400 }, 'Allerta Stencil': { fam: 'Allerta Stencil', w: 400 }
 };
+/* Fonts offered to customers (regular weights only; bold is a per-line style). Must match MENU in src/fonts.js.
+   Bold and stencil entries above stay so older saved designs still draw. */
+const FONT_MENU = ['Arimo', 'Roboto', 'Montserrat', 'Oswald (condensed)', 'Tinos (serif)', 'Cousine (mono)'];
+/** Older designs used bold or stencil fonts from the menu: switch to the regular weight and turn Bold on instead. */
+function normalizeDesign(d) {
+  if (!d || FONT_MENU.includes(d.font)) return d;
+  const f = FONTS[d.font];
+  const reg = f && FONT_MENU.find((k) => FONTS[k].fam === f.fam);
+  if (f && f.w === 700 && reg) {
+    d.font = reg;
+    if (d.type === 'valve' || d.type === 'ring') d.boldAll = true;
+    else (d.lines || []).forEach((l) => { l.b = true; });
+  } else d.font = 'Arimo';
+  return d;
+}
 const PRESETS = [
   ['1/2" × 2" — breaker tag', 2, 0.5], ['1" × 3" — standard tag', 3, 1], ['1" × 4"', 4, 1],
   ['2" × 4" — panel label', 4, 2], ['2" × 8"', 8, 2], ['3" × 5" — nameplate', 5, 3], ['4" × 6" — large plate', 6, 4]
@@ -48,11 +63,11 @@ const PROVINCES = ['','AB','BC','MB','NB','NL','NS','NT','NU','ON','PE','QC','SK
    STATE
    =================================================================== */
 const DEFAULT = {
-  type: 'nameplate', lines: [{ text: 'MAIN PANEL', scale: 1 }], font: 'Arimo Bold', caps: true, align: 'center',
+  type: 'nameplate', lines: [{ text: 'MAIN PANEL', scale: 1, b: true }], font: 'Arimo', boldAll: true, caps: true, align: 'center',
   sizeBy: 'plate', letterH: 0.25, w: 3, h: 1, combo: 'White / Black', bg: '#f5f5f2', fg: '#111111',
   pipeClass: PIPE_CLASSES[0][0], arrow: 'none',
   ringShape: 'round', button: 22, ringMM: 60, keyed: false, rTop: 'START', rBot: '',
-  thick: 0.0625, mount: 'holes', holes: 2, rivet: '0.125', holeDia: 0.1875, inset: 0.25, tieW: 0.19, tieT: 0.05, adhesive: false, radius: 0,
+  thick: 0.0625, mount: 'holes', holes: 2, rivet: '0.125', holeDia: 0.1875, inset: 0.25, tieW: 0.19, tieT: 0.05, tieX: 0, tieY: 0, adhesive: false, radius: 0,
   shape: 'round', dia: 1.5, vTop: '', vBot: '', vPrefix: 'V-', vStart: 101, vEnd: 101, vDigits: 3, vNum: '',
   logo: null, logoPos: 'above', logoSize: 'm', refPhoto: null,
   pipeNPS: '', insul: 0, minW: 0, minH: 0,
@@ -109,7 +124,7 @@ function fontMetrics(f) {
 }
 const activeLines = (d) => G.activeLines(d);
 function layout(d) {
-  const f = FONTS[d.font] || FONTS['Arimo Bold'];
+  const f = FONTS[d.font] || FONTS.Arimo;
   const bk = Object.keys(FONTS).find((k) => FONTS[k].fam === f.fam && FONTS[k].w === 700);
   return G.layout(d, fontMetrics(f), f, () => (bk ? { m: fontMetrics(FONTS[bk]), font: FONTS[bk] } : null));
 }
@@ -155,7 +170,7 @@ function unitAfterBreak(it) { return est[it.id] ? est[it.id].unit : NaN; }
    FORM <-> STATE
    =================================================================== */
 function buildSelects() {
-  const fontOpts = Object.keys(FONTS).map((k) => `<option>${esc(k)}</option>`).join('');
+  const fontOpts = FONT_MENU.map((k) => `<option>${esc(k)}</option>`).join('');
   $('font').innerHTML = fontOpts; $('font2').innerHTML = fontOpts; $('font3').innerHTML = fontOpts;
   $('swatches').innerHTML = COMBOS.map(([name, bg, fg]) => `<button type="button" class="swatch" role="radio" aria-checked="false" data-combo="${esc(name)}" title="${esc(G.comboLabel(name))}">
       <span class="chip" style="background:${bg};color:${fg}">ABC</span><span class="nm">${esc(G.comboLabel(name))}</span></button>`).join('');
@@ -198,6 +213,7 @@ function syncForm() {
     if (el.dataset.k === 'keyed') el.value = v ? 'keyed' : 'plain';
     else if (el.type === 'radio') el.checked = el.value === String(v);
     else if (el.type === 'checkbox') el.checked = !!v;
+    else if (el.dataset.auto !== undefined && !(v > 0)) el.value = '';
     else if (el.dataset.len !== undefined) el.value = trimNum(v * UF(), units === 'mm' ? 2 : 4);
     else el.value = v;
   });
@@ -230,7 +246,13 @@ function syncVisibility() {
     const k = G.TIE_PRESETS.findIndex((t) => Math.abs(t[1] - state.tieW) < 1e-6 && Math.abs(t[2] - state.tieT) < 1e-6);
     $('tiePreset').value = k >= 0 ? String(k) : 'custom';
     $('tieNote').textContent = `Slots cut ${units === 'mm' ? `${mm(sl.len)} × ${mm(sl.wid)} mm` : `${sl.len.toFixed(3)}" × ${sl.wid.toFixed(3)}"`}. ` +
-      (state.type === 'valve' ? 'One slot at the top of the tag.' : 'Two slots at each end; the tie passes behind the tag and over the bridge between them.');
+      (state.type === 'valve' ? 'One slot, centred near the top of the tag.' : 'Two slots at each end; the tie passes behind the tag and over the bridge between them.') +
+      ' Leave a distance blank to place the slots automatically.';
+    const L0 = layout(state.type === 'valve' ? Object.assign({}, state, { vNum: valveNum(0) }) : state), tp = G.tiePos(state, L0.W, L0.H);
+    const fmtA = (x) => `auto (${units === 'mm' ? trimNum(x * 25.4, 1) : trimNum(x, 3)})`;
+    $('inTieX').placeholder = fmtA(tp.cx); $('inTieY').placeholder = fmtA(tp.cy);
+    $('lblTieX').classList.toggle('hide', state.type === 'valve');
+    $('lblTieYText').textContent = state.type === 'valve' ? 'Top edge to slot centre' : 'Top / bottom edge to slot centre';
   }
   $('lblCorners').classList.toggle('hide', state.type === 'valve' || (ring && state.ringShape === 'round'));
   $('btnAdd').textContent = editId ? 'Update item' : 'Add to list';
@@ -278,7 +300,7 @@ function bindControls() {
       const k = el.dataset.k; let v;
       if (el.type === 'checkbox') v = el.checked;
       else if (k === 'keyed') v = el.value === 'keyed';
-      else if (el.dataset.num !== undefined) { v = parseFloat(el.value); if (Number.isNaN(v)) return; if (el.dataset.len !== undefined) v /= UF(); }
+      else if (el.dataset.num !== undefined) { v = parseFloat(el.value); if (Number.isNaN(v)) { if (el.dataset.auto === undefined) return; v = 0; } if (el.dataset.len !== undefined) v /= UF(); }
       else v = el.value;
       state[k] = v;
       if (k === 'font') { $('font').value = v; $('font2').value = v; $('font3').value = v; ensureFont(); }
@@ -291,7 +313,7 @@ function bindControls() {
       if ((k === 'type' || k === 'ringShape' || k === 'button') && fixRingSize()) syncForm();
       if (k === 'w' || k === 'h') document.querySelectorAll(`[data-k="${k}"]`).forEach((o) => { if (o !== el) o.value = el.value; });
       if (k === 'vStart' && state.vEnd < v) { state.vEnd = v; syncForm(); }
-      if (['type', 'sizeBy', 'holes', 'ringShape', 'mount', 'tieW', 'tieT', 'vPrefix', 'vStart', 'vEnd', 'vDigits'].includes(k)) syncVisibility();
+      if (['type', 'sizeBy', 'holes', 'ringShape', 'mount', 'tieW', 'tieT', 'tieX', 'tieY', 'w', 'h', 'dia', 'vPrefix', 'vStart', 'vEnd', 'vDigits'].includes(k)) syncVisibility();
       render();
     });
   });
@@ -427,7 +449,7 @@ function renderList(skipFetch) {
   }));
   $('listBody').querySelectorAll('[data-edit]').forEach((el) => el.addEventListener('click', () => {
     const it = items.find((x) => x.id === el.dataset.edit);
-    state = Object.assign(clone(DEFAULT), clone(it.d)); editId = it.id;
+    state = normalizeDesign(Object.assign(clone(DEFAULT), clone(it.d))); editId = it.id;
     if (state.type === 'valve') { const m = /^(.*?)(\d+)$/.exec(state.vNum); if (m) { state.vPrefix = m[1]; state.vStart = state.vEnd = parseInt(m[2], 10); state.vDigits = m[2].length; } }
     syncForm(); render(); window.scrollTo({ top: 0, behavior: 'smooth' }); revealPreview();
   }));
@@ -441,7 +463,7 @@ function loadJobLocal() {
   try { const j = JSON.parse(localStorage.getItem(CONFIG.storageKey + '-job') || 'null'); if (j && j.name) { currentJob = j; jobDirty = !!j.dirty; } } catch (e) { /* ignore */ }
 }
 function loadItems() {
-  try { const s = localStorage.getItem(CONFIG.storageKey); if (s) items = JSON.parse(s).filter((x) => x && x.d).map((x) => ({ id: x.id || uid(), d: Object.assign(clone(DEFAULT), x.d) })); } catch (e) { items = []; }
+  try { const s = localStorage.getItem(CONFIG.storageKey); if (s) items = JSON.parse(s).filter((x) => x && x.d).map((x) => ({ id: x.id || uid(), d: normalizeDesign(Object.assign(clone(DEFAULT), x.d)) })); } catch (e) { items = []; }
 }
 
 /* ===================================================================

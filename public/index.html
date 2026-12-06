@@ -167,6 +167,7 @@
     </div>
     <div class="row">
       <label>Font <select id="font2" data-k="font"></select></label>
+      <label class="inline boldsw"><input type="checkbox" data-k="boldAll"> <b>Bold text</b></label>
     </div>
     <p class="note" id="valveRun"></p>
   </div>
@@ -188,6 +189,7 @@
     </div>
     <div class="row">
       <label>Font <select id="font3" data-k="font"></select></label>
+      <label class="inline boldsw"><input type="checkbox" data-k="boldAll"> <b>Bold text</b></label>
     </div>
     <label class="inline"><input type="checkbox" data-k="caps"> All capitals</label>
   </div>
@@ -243,6 +245,10 @@
       <div class="row">
         <label>Tie width (<span class="u">in</span>)<input type="number" data-k="tieW" data-num data-len data-step-mm="0.1" min="0.07" max="0.6" step="0.01"></label>
         <label>Tie thickness (<span class="u">in</span>)<input type="number" data-k="tieT" data-num data-len data-step-mm="0.1" min="0.02" max="0.2" step="0.005"></label>
+      </div>
+      <div class="row">
+        <label id="lblTieX">Left / right edge to slot centre (<span class="u">in</span>)<input type="number" id="inTieX" data-k="tieX" data-num data-len data-auto min="0" max="24" step="0.0625"></label>
+        <label><span id="lblTieYText">Top / bottom edge to slot centre</span> (<span class="u">in</span>)<input type="number" id="inTieY" data-k="tieY" data-num data-len data-auto min="0" max="24" step="0.0625"></label>
       </div>
       <p class="note" id="tieNote"></p>
     </div>

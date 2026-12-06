@@ -44,7 +44,10 @@ function specRows(it) {
   if (d.type !== 'ring') {
     if (d.mount === 'tie') {
       const sl = engine.geo.tieSlot(d), n = d.type === 'valve' ? 1 : 4;
-      rows.push(['Mounting', `Tie-wrap slots: ${n} x ${sl.len.toFixed(3)}" x ${sl.wid.toFixed(3)}" (${mm(sl.len)} x ${mm(sl.wid)}) for ${d.tieW}" wide x ${d.tieT}" thick ties${n === 4 ? ', two at each end' : ', at top'}`]);
+      const tp = engine.geo.tiePos(d, L.W, L.H);
+      const where = n === 4 ? `, two at each end; slot centres ${frac(tp.cx)}" (${mm(tp.cx)}) from the left/right edges and ${frac(tp.cy)}" (${mm(tp.cy)}) from the top/bottom edges`
+        : `, centred, slot centre ${frac(tp.cy)}" (${mm(tp.cy)}) from the top edge`;
+      rows.push(['Mounting', `Tie-wrap slots: ${n} x ${sl.len.toFixed(3)}" x ${sl.wid.toFixed(3)}" (${mm(sl.len)} x ${mm(sl.wid)}) for ${d.tieW}" wide x ${d.tieT}" thick ties${where}`]);
     } else if (d.mount === 'holes') {
       rows.push(['Mounting', `${d.type === 'valve' ? 'Hole for chain' : 'Screw holes'}: ${d.holes} x ${frac(d.holeDia)}" dia., ${frac(d.inset)}" from edge to centre`]);
     } else if (d.mount === 'rivets') {

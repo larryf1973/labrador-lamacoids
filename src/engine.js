@@ -47,6 +47,7 @@ function sanitizeDesign(raw, limits = DEFAULT_LIMITS, ctx = null) {
   d.type = oneOf(raw.type, ['nameplate', 'pipe', 'valve', 'ring'], 'type');
   d.font = oneOf(raw.font, Object.keys(fonts.FONTS), 'font');
   d.caps = !!raw.caps;
+  d.boldAll = raw.boldAll === undefined ? true : !!raw.boldAll;   // valve / ring tags
   d.align = oneOf(raw.align || 'center', ['left', 'center', 'right'], 'align');
   d.sizeBy = oneOf(raw.sizeBy || 'plate', ['plate', 'letter'], 'sizeBy');
   d.letterH = num(raw.letterH ?? 0.25, 0.0625, 4, 'Letter height');
@@ -66,6 +67,8 @@ function sanitizeDesign(raw, limits = DEFAULT_LIMITS, ctx = null) {
   d.inset = num(raw.inset ?? 0.25, 0.0625, 1, 'Hole inset');
   d.tieW = num(raw.tieW ?? 0.19, 0.07, 0.6, 'Tie-wrap width');
   d.tieT = num(raw.tieT ?? 0.05, 0.02, 0.2, 'Tie-wrap thickness');
+  d.tieX = num(raw.tieX || 0, 0, 24, 'Slot distance from the side edges');      // 0 = automatic
+  d.tieY = num(raw.tieY || 0, 0, 24, 'Slot distance from the top/bottom edges');
   d.adhesive = !!raw.adhesive;
   d.radius = oneOf(Number(raw.radius || 0), [0, 0.0625, 0.125, 0.25], 'corner radius');
   d.shape = oneOf(raw.shape || 'round', ['round', 'square', 'octagon'], 'shape');
