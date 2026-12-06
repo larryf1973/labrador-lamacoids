@@ -11,19 +11,14 @@ const CONFIG = {
   maxPlateIn: 24,
   minLetterIn: 0.1,                             // from /api/config
   maxItems: 500,
-  storageKey: 'labrador-lamacoids-v2'
+  storageKey: 'labrador-lamacoids-v3'
 };
 
 /* Pricing lives on the server (src/pricing.json) and is never sent to the browser. */
 
-/* Stock laminate pairs: face colour / engraved (core) colour. Must match COMBOS in src/engine.js. */
-const COMBOS = [
-  ['White / Black', '#f5f5f2', '#111111'], ['Black / White', '#141414', '#f5f5f2'],
-  ['Red / White', '#c8102e', '#ffffff'], ['White / Red', '#f5f5f2', '#c8102e'],
-  ['Yellow / Black', '#f2c500', '#111111'], ['Blue / White', '#0057b8', '#ffffff'],
-  ['White / Blue', '#f5f5f2', '#0057b8'], ['Green / White', '#00843d', '#ffffff'],
-  ['Orange / Black', '#ee7203', '#111111'], ['Grey / Black', '#b9bec5', '#111111']
-];
+/* Colours, ring sizes, presets and all drawing code come from /geometry.js (shared with the server). */
+const G = window.LamGeo;
+const COMBOS = Object.entries(G.COMBOS).map(([name, [bg, fg]]) => [name, bg, fg]);
 /* Pipe contents classes -> stock colour. Reference only; confirm against the standard your site uses. */
 const PIPE_CLASSES = [
   ['Choose a class (optional)', null],
@@ -32,7 +27,6 @@ const PIPE_CLASSES = [
   ['Safe materials (green)', 'Green / White'],
   ['Protective materials (blue)', 'Blue / White']
 ];
-const RING_HOLES = { 22: 22.5 / 25.4, 30: 30.5 / 25.4 };
 const KIND = { nameplate: 'Panel tag', pipe: 'Pipe tag', valve: 'Valve tag', ring: 'Ring tag' };
 /* Engraving fonts. Your CNC/laser software must have the same font, or proofs will not match. */
 const FONTS = {
@@ -57,9 +51,9 @@ const DEFAULT = {
   type: 'nameplate', lines: [{ text: 'MAIN PANEL', scale: 1 }], font: 'Arimo Bold', caps: true, align: 'center',
   sizeBy: 'plate', letterH: 0.25, w: 3, h: 1, combo: 'White / Black', bg: '#f5f5f2', fg: '#111111',
   pipeClass: PIPE_CLASSES[0][0], arrow: 'none',
-  ringShape: 'round', button: 22, ringDia: 2, rTop: 'START', rBot: '',
-  thick: 0.0625, holes: 2, holeDia: 0.1875, inset: 0.25, bevel: false, adhesive: false, radius: 0,
-  shape: 'round', dia: 1.5, vTop: '', vBot: '', vPrefix: 'V-', vStart: 101, vCount: 1, vDigits: 3, vNum: '',
+  ringShape: 'round', button: 22, ringMM: 60, keyed: false, rTop: 'START', rBot: '',
+  thick: 0.0625, mount: 'holes', holes: 2, holeDia: 0.1875, inset: 0.25, tieW: 0.19, tieT: 0.05, adhesive: false, radius: 0,
+  shape: 'round', dia: 1.5, vTop: '', vBot: '', vPrefix: 'V-', vStart: 101, vEnd: 101, vDigits: 3, vNum: '',
   qty: 1, ref: ''
 };
 let state = clone(DEFAULT);
@@ -88,142 +82,9 @@ function fontMetrics(f) {
   const cap = (mctx.measureText('H').actualBoundingBoxAscent || 72) / 100;
   return { cap, width: (t) => { mctx.font = css; return mctx.measureText(t).width / 100; } };
 }
-function activeLines(d) {
-  let ls;
-  if (d.type === 'valve') ls = [{ text: d.vTop, scale: 1 }, { text: d.vNum || (d.vPrefix + d.vStart), scale: 2 }, { text: d.vBot, scale: 1 }];
-  else if (d.type === 'ring') ls = [{ text: d.rTop, scale: 1, pos: 'top' }, { text: d.rBot, scale: 1, pos: 'bot' }];
-  else ls = d.lines;
-  ls = ls.filter((l) => l.text && l.text.trim()).map((l) => ({ text: d.caps || d.type === 'valve' ? l.text.toUpperCase() : l.text, scale: l.scale, pos: l.pos }));
-  return ls;
-}
-const GAP = 0.4;
-/* Keep in step with ringLayout() in src/engine.js. */
-function ringLayout(d, f, m) {
-  const hr = RING_HOLES[d.button] / 2, g = 0.06;
-  let ls = activeLines(d);
-  const placeholder = !ls.length;
-  if (placeholder) ls = [{ text: 'START', scale: 1, pos: 'top' }];
-  const round = d.ringShape === 'round';
-  const W = round ? d.ringDia : d.w, H = round ? d.ringDia : d.h, cx = W / 2, cy = H / 2;
-  const kW = Math.max(...ls.map((l) => m.width(l.text) / m.cap));
-  let C;
-  if (round) {
-    const R = W / 2, mg = Math.max(0.05, 0.05 * W);
-    const ok = (c) => hr + g + c <= R - mg && kW * c / 2 <= Math.sqrt(Math.max(0, (R - mg) ** 2 - (hr + g + c) ** 2));
-    let lo = 0, hi = R;
-    for (let i = 0; i < 40; i++) { const mid = (lo + hi) / 2; if (ok(mid)) lo = mid; else hi = mid; }
-    C = lo;
-  } else {
-    const mx = Math.max(0.0625, 0.06 * W), my = Math.max(0.0625, 0.06 * H);
-    C = Math.max(0, Math.min((W - 2 * mx) / kW, H / 2 - hr - g - my));
-  }
-  const lines = ls.map((l) => ({ text: l.text, fs: C / m.cap, y: l.pos === 'bot' ? cy + hr + g + C : cy - hr - g }));
-  return { W, H, C, lines, x: cx, anchor: 'middle', font: f, arrow: 'none', arrowLen: 0, holeX: 0, placeholder, mx: 0, fits: C > 0, ring: { cx, cy, r: hr } };
-}
-function layout(d) {
-  const f = FONTS[d.font] || FONTS['Arimo Bold'];
-  const m = fontMetrics(f);
-  if (d.type === 'ring') return ringLayout(d, f, m);
-  let ls = activeLines(d);
-  const placeholder = !ls.length;
-  if (placeholder) ls = [{ text: 'YOUR TEXT', scale: 1 }];
-  const n = ls.length;
-  const kH = ls.reduce((s, l) => s + l.scale, 0) + (n - 1) * GAP;
-  const kW = Math.max(...ls.map((l) => l.scale * m.width(l.text))) / m.cap;
-  const isValve = d.type === 'valve';
-  const holeX = !isValve && d.holes > 0 ? d.inset + d.holeDia / 2 + 0.06 : 0;
-  const arrow = d.type === 'pipe' ? d.arrow : 'none';
-  const hasL = arrow === 'left' || arrow === 'both', hasR = arrow === 'right' || arrow === 'both';
-  let W, H, C, mx, my, arrowLen = 0, resL, resR, top, availW, availH;
-
-  if (isValve) {
-    W = H = d.dia;
-    const k = { round: 0.62, octagon: 0.7, square: 0.86 }[d.shape] || 0.7;
-    const holeZone = d.holes > 0 ? d.inset + d.holeDia / 2 + 0.05 : 0;
-    availW = k * W;
-    top = Math.max(holeZone, (H - k * H) / 2);
-    availH = H - (H - k * H) / 2 - top;
-    C = Math.max(0.01, Math.min(availW / kW, availH / kH));
-    resL = (W - availW) / 2; resR = resL;
-  } else if (d.sizeBy === 'letter') {
-    C = d.letterH;
-    mx = Math.max(0.0625, 0.4 * C); my = Math.max(0.0625, 0.3 * C);
-    arrowLen = arrow !== 'none' ? 2.2 * C : 0;
-    resL = Math.max(mx, holeX) + (hasL ? arrowLen + 0.1 : 0);
-    resR = Math.max(mx, holeX) + (hasR ? arrowLen + 0.1 : 0);
-    W = Math.max(0.5, Math.ceil((kW * C + resL + resR) * 16) / 16);
-    H = Math.max(0.5, Math.ceil((kH * C + 2 * my) * 16) / 16);
-    availW = W - resL - resR; availH = H - 2 * my; top = my;
-  } else {
-    W = d.w; H = d.h;
-    mx = Math.max(0.0625, 0.06 * W); my = Math.max(0.0625, 0.1 * H);
-    arrowLen = arrow !== 'none' ? Math.min(0.9 * H, 0.3 * W) : 0;
-    resL = Math.max(mx, holeX) + (hasL ? arrowLen + 0.1 : 0);
-    resR = Math.max(mx, holeX) + (hasR ? arrowLen + 0.1 : 0);
-    availW = W - resL - resR; availH = H - 2 * my; top = my;
-    C = Math.max(0.01, Math.min(availW / kW, availH / kH));
-  }
-  const blockH = kH * C;
-  let y = top + (availH - blockH) / 2;
-  const out = ls.map((l) => {
-    const cap = l.scale * C;
-    const o = { text: l.text, fs: cap / m.cap, y: y + cap };
-    y += cap + GAP * C;
-    return o;
-  });
-  const x = d.align === 'left' ? resL : d.align === 'right' ? W - resR : resL + availW / 2;
-  const anchor = d.align === 'left' ? 'start' : d.align === 'right' ? 'end' : 'middle';
-  return { W, H, C, lines: out, x, anchor, font: f, arrow, arrowLen, holeX, placeholder, mx: mx || 0, fits: kW * C <= availW + 1e-6 };
-}
-
-/* ===================================================================
-   SVG RENDER
-   =================================================================== */
-function arrowPoints(xb, aL, cy, H, dir) {
-  const hl = 0.45 * aL, hh = 0.3 * H, st = 0.08 * H;
-  const p = [[0, -st], [aL - hl, -st], [aL - hl, -hh], [aL, 0], [aL - hl, hh], [aL - hl, st], [0, st]];
-  return p.map(([px, py]) => `${(dir === 'right' ? xb + px : xb + aL - px).toFixed(4)},${(cy + py).toFixed(4)}`).join(' ');
-}
-function plateSVG(d, L) {
-  const { W, H } = L;
-  const bg = d.bg, fg = d.fg;
-  const stroke = 'rgba(0,0,0,.4)';
-  let shape, inner = '';
-  if (d.type === 'valve' && d.shape === 'round') {
-    shape = `<circle cx="${W / 2}" cy="${H / 2}" r="${W / 2 - 0.006}" fill="${bg}" stroke="${stroke}" stroke-width="0.012"/>`;
-    if (d.bevel) inner = `<circle cx="${W / 2}" cy="${H / 2}" r="${W / 2 - 0.05}" fill="none" stroke="rgba(255,255,255,.55)" stroke-width="0.012"/>`;
-  } else if (d.type === 'valve' && d.shape === 'octagon') {
-    const s = W / (1 + Math.SQRT2), c = (W - s) / 2;
-    const pts = [[c, 0], [W - c, 0], [W, c], [W, H - c], [W - c, H], [c, H], [0, H - c], [0, c]].map((p) => p.join(',')).join(' ');
-    shape = `<polygon points="${pts}" fill="${bg}" stroke="${stroke}" stroke-width="0.012"/>`;
-  } else if (d.type === 'ring' && d.ringShape === 'round') {
-    shape = `<circle cx="${W / 2}" cy="${H / 2}" r="${W / 2 - 0.006}" fill="${bg}" stroke="${stroke}" stroke-width="0.012"/>`;
-    if (d.bevel) inner = `<circle cx="${W / 2}" cy="${H / 2}" r="${W / 2 - 0.05}" fill="none" stroke="rgba(255,255,255,.55)" stroke-width="0.012"/>`;
-  } else {
-    const r = d.type === 'valve' ? 0 : d.radius;
-    shape = `<rect x="0.006" y="0.006" width="${W - 0.012}" height="${H - 0.012}" rx="${r}" fill="${bg}" stroke="${stroke}" stroke-width="0.012"/>`;
-    if (d.bevel) inner = `<rect x="0.045" y="0.045" width="${W - 0.09}" height="${H - 0.09}" rx="${Math.max(0, r - 0.04)}" fill="none" stroke="rgba(255,255,255,.55)" stroke-width="0.012"/>`;
-  }
-  let holes = '';
-  if (d.holes > 0 && d.type !== 'ring') {
-    const hc = [];
-    if (d.type === 'valve') hc.push([W / 2, d.inset]);
-    else if (d.holes === 2) hc.push([d.inset, H / 2], [W - d.inset, H / 2]);
-    else hc.push([d.inset, d.inset], [W - d.inset, d.inset], [d.inset, H - d.inset], [W - d.inset, H - d.inset]);
-    holes = hc.map(([cx, cy]) => `<circle cx="${cx}" cy="${cy}" r="${d.holeDia / 2}" fill="#dfe3e8" stroke="rgba(0,0,0,.5)" stroke-width="0.01"/>`).join('');
-  }
-  if (L.ring) holes += `<circle cx="${L.ring.cx}" cy="${L.ring.cy}" r="${L.ring.r}" fill="#dfe3e8" stroke="rgba(0,0,0,.5)" stroke-width="0.01"/>`;
-  const txt = L.lines.map((l) =>
-    `<text x="${L.x.toFixed(4)}" y="${l.y.toFixed(4)}" font-family="${esc(L.font.fam)}, sans-serif" font-weight="${L.font.w}" font-size="${l.fs.toFixed(4)}" text-anchor="${L.anchor}" fill="${fg}" opacity="${L.placeholder ? 0.35 : 1}">${esc(l.text)}</text>`
-  ).join('');
-  let arr = '';
-  if (L.arrow !== 'none') {
-    const cy = H / 2, edge = Math.max(L.mx, L.holeX);
-    if (L.arrow === 'right' || L.arrow === 'both') arr += `<polygon points="${arrowPoints(W - edge - L.arrowLen, L.arrowLen, cy, H, 'right')}" fill="${fg}"/>`;
-    if (L.arrow === 'left' || L.arrow === 'both') arr += `<polygon points="${arrowPoints(edge, L.arrowLen, cy, H, 'left')}" fill="${fg}"/>`;
-  }
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}in" height="${H}in">${shape}${inner}${txt}${arr}${holes}</svg>`;
-}
+const activeLines = (d) => G.activeLines(d);
+function layout(d) { const f = FONTS[d.font] || FONTS['Arimo Bold']; return G.layout(d, fontMetrics(f), f); }
+const plateSVG = (d, L) => G.plateSVG(d, L, { faint: true });
 
 /* ===================================================================
    PRICING (estimate)
@@ -268,6 +129,10 @@ function buildSelects() {
   const fontOpts = Object.keys(FONTS).map((k) => `<option>${esc(k)}</option>`).join('');
   $('font').innerHTML = fontOpts; $('font2').innerHTML = fontOpts; $('font3').innerHTML = fontOpts;
   $('combo').innerHTML = COMBOS.map((c) => `<option>${esc(c[0])}</option>`).join('');
+  const pre = G.RING_PRESETS.map((t) => `<option>${esc(t)}</option>`).join('');
+  $('presetTop').innerHTML = '<option value="">Quick pick…</option>' + pre;
+  $('presetBot').innerHTML = '<option value="">Quick pick…</option><option value="-">(none)</option>' + pre;
+  $('tiePreset').innerHTML = G.TIE_PRESETS.map((t, i) => `<option value="${i}">${esc(t[0])}</option>`).join('') + '<option value="custom">Custom size</option>';
   $('pipeClass').innerHTML = PIPE_CLASSES.map((c) => `<option>${esc(c[0])}</option>`).join('');
   $('preset').innerHTML += PRESETS.map((p, i) => `<option value="${i}">${esc(p[0])}</option>`).join('');
   $('sProv').innerHTML = PROVINCES.map((p) => `<option>${p}</option>`).join('');
@@ -297,7 +162,8 @@ async function loadConfig() {
 function syncForm() {
   document.querySelectorAll('[data-k]').forEach((el) => {
     const v = state[el.dataset.k];
-    if (el.type === 'radio') el.checked = el.value === String(v);
+    if (el.dataset.k === 'keyed') el.value = v ? 'keyed' : 'plain';
+    else if (el.type === 'radio') el.checked = el.value === String(v);
     else if (el.type === 'checkbox') el.checked = !!v;
     else el.value = v;
   });
@@ -311,25 +177,37 @@ function syncVisibility() {
   const ring = state.type === 'ring';
   $('rowRingRound').classList.toggle('hide', !ring || state.ringShape !== 'round');
   $('rowRingRect').classList.toggle('hide', !ring || state.ringShape !== 'rect');
-  $('lblHoles').classList.toggle('hide', ring);
-  $('rowHole').classList.toggle('hide', ring || state.holes === 0);
+  $('lblMount').classList.toggle('hide', ring);
+  $('rowHole').classList.toggle('hide', ring || state.mount !== 'holes');
+  $('lblHoleCount').classList.toggle('hide', state.type === 'valve');
+  $('rowTie').classList.toggle('hide', ring || state.mount !== 'tie');
+  if (state.mount === 'tie') {
+    const sl = G.tieSlot(state), mm = (x) => (x * 25.4).toFixed(1);
+    const k = G.TIE_PRESETS.findIndex((t) => Math.abs(t[1] - state.tieW) < 1e-6 && Math.abs(t[2] - state.tieT) < 1e-6);
+    $('tiePreset').value = k >= 0 ? String(k) : 'custom';
+    $('tieNote').textContent = `Slots cut ${sl.len.toFixed(3)}" × ${sl.wid.toFixed(3)}" (${mm(sl.len)} × ${mm(sl.wid)} mm). ` +
+      (state.type === 'valve' ? 'One slot at the top of the tag.' : 'Two slots at each end; the tie passes behind the tag and over the bridge between them.');
+  }
   $('lblCorners').classList.toggle('hide', state.type === 'valve' || (ring && state.ringShape === 'round'));
   $('btnAdd').textContent = editId ? 'Update item' : 'Add to list';
   $('btnCancelEdit').classList.toggle('hide', !editId);
   if (state.type === 'valve') {
-    const n = Math.max(1, state.vCount | 0);
-    $('valveRun').textContent = n > 1 ? `Creates ${n} tags: ${valveNum(0)} to ${valveNum(n - 1)}` : `Creates 1 tag: ${valveNum(0)}`;
+    const n = valveCount();
+    $('valveRun').textContent = n < 1 ? 'End number must be the same as or larger than the start number.'
+      : n > 500 ? 'A series can have up to 500 tags.'
+        : n > 1 ? `Creates ${n} tags: ${valveNum(0)} to ${valveNum(n - 1)}` : `Creates 1 tag: ${valveNum(0)}`;
   }
 }
 /* A rectangular ring tag inherits width/height from other tag types; grow it if it can't hold the button hole and text. */
 function fixRingSize() {
   if (state.type !== 'ring' || state.ringShape !== 'rect') return false;
-  const hd = RING_HOLES[state.button], minW = hd + 0.75, minH = hd + 1.25;
+  const hd = G.RING_BUTTONS[state.button].hole / 25.4, minW = hd + 0.75, minH = hd + 1.25;
   if (state.w >= minW && state.h >= minH && state.w <= 4 && state.h <= 5) return false;
   state.w = state.button === 30 ? 2.25 : 2; state.h = state.button === 30 ? 3 : 2.5;
   return true;
 }
 function setCombo(name) { const c = COMBOS.find((x) => x[0] === name); if (c) { state.combo = c[0]; state.bg = c[1]; state.fg = c[2]; } }
+function valveCount() { return Math.floor(state.vEnd) - Math.floor(state.vStart) + 1; }
 function valveNum(i) { return state.vPrefix + String(Math.max(0, (state.vStart | 0) + i)).padStart(Math.max(1, state.vDigits | 0), '0'); }
 
 function bindControls() {
@@ -338,6 +216,7 @@ function bindControls() {
     el.addEventListener(ev, () => {
       const k = el.dataset.k; let v;
       if (el.type === 'checkbox') v = el.checked;
+      else if (k === 'keyed') v = el.value === 'keyed';
       else if (el.dataset.num !== undefined) { v = parseFloat(el.value); if (Number.isNaN(v)) return; }
       else v = el.value;
       state[k] = v;
@@ -346,14 +225,23 @@ function bindControls() {
       if (k === 'pipeClass') { const c = PIPE_CLASSES.find((x) => x[0] === v); if (c && c[1]) setCombo(c[1]); syncForm(); }
       if ((k === 'type' || k === 'ringShape' || k === 'button') && fixRingSize()) syncForm();
       if (k === 'w' || k === 'h') document.querySelectorAll(`[data-k="${k}"]`).forEach((o) => { if (o !== el) o.value = v; });
-      if (k === 'type' || k === 'sizeBy' || k === 'holes' || k === 'ringShape') { if (k === 'type' && v === 'valve' && state.holes === 2) { state.holes = 2; } syncVisibility(); }
-      if (k === 'vPrefix' || k === 'vStart' || k === 'vCount' || k === 'vDigits') syncVisibility();
+      if (k === 'vStart' && state.vEnd < v) { state.vEnd = v; syncForm(); }
+      if (['type', 'sizeBy', 'holes', 'ringShape', 'mount', 'tieW', 'tieT', 'vPrefix', 'vStart', 'vEnd', 'vDigits'].includes(k)) syncVisibility();
       render();
     });
   });
   $('preset').addEventListener('change', () => {
     const p = PRESETS[$('preset').value]; if (!p) return;
     state.w = p[1]; state.h = p[2]; state.sizeBy = 'plate'; syncForm(); render();
+  });
+  const pick = (sel, key) => $(sel).addEventListener('change', () => {
+    const v = $(sel).value; if (!v) return;
+    state[key] = v === '-' ? '' : v; $(sel).value = ''; syncForm(); render();
+  });
+  pick('presetTop', 'rTop'); pick('presetBot', 'rBot');
+  $('tiePreset').addEventListener('change', () => {
+    const t = G.TIE_PRESETS[$('tiePreset').value]; if (!t) return;
+    state.tieW = t[1]; state.tieT = t[2]; syncForm(); render();
   });
   $('addLine').addEventListener('click', () => { if (state.lines.length < 6) { state.lines.push({ text: '', scale: 1 }); renderLineRows(); render(); } });
   $('zoom').addEventListener('change', render);
@@ -393,13 +281,8 @@ function render() {
 }
 function designWarning(d, L) {
   if (L.placeholder) return '';
-  if (L.C < CONFIG.minLetterIn) return `Letters are ${frac(L.C)}" high, below the ${CONFIG.minLetterIn}" practical minimum. Increase plate size or shorten the text.`;
-  if (!L.fits) return 'Text does not fit the plate.';
-  if (d.type !== 'valve' && d.sizeBy === 'plate' && (d.w > CONFIG.maxPlateIn || d.h > CONFIG.maxPlateIn)) return `Maximum plate size is ${CONFIG.maxPlateIn}".`;
-  if (d.type === 'ring' && d.ringShape === 'round' && d.ringDia < RING_HOLES[d.button] + 0.4) return 'Diameter is too small for this button size.';
-  if (d.type === 'ring' && d.ringShape === 'rect' && (d.w < RING_HOLES[d.button] + 0.25 || d.h < RING_HOLES[d.button] + 0.5)) return 'Plate is too small for this button size.';
-  if (d.holes > 0 && d.type !== 'valve' && d.type !== 'ring' && (d.inset * 2 + d.holeDia > L.W || (d.holes === 4 && d.inset * 2 + d.holeDia > L.H))) return 'Screw holes do not fit this plate size.';
-  return '';
+  if (d.type !== 'valve' && d.type !== 'ring' && d.sizeBy === 'plate' && (d.w > CONFIG.maxPlateIn || d.h > CONFIG.maxPlateIn)) return `Maximum tag size is ${CONFIG.maxPlateIn}".`;
+  return G.fitProblem(d, L, { minLetterIn: CONFIG.minLetterIn, maxPlateIn: CONFIG.maxPlateIn });
 }
 
 /* ===================================================================
@@ -418,9 +301,11 @@ function addItems() {
     if (i >= 0) items[i].d = d;
     editId = null;
   } else if (state.type === 'valve') {
-    const n = Math.min(500, Math.max(1, state.vCount | 0));
+    const n = valveCount();
+    if (n < 1) { $('warn').textContent = 'End number must be the same as or larger than the start number.'; return; }
+    if (n > 500) { $('warn').textContent = 'A series can have up to 500 tags.'; return; }
     if (items.length + n > CONFIG.maxItems) { $('warn').textContent = `List limit is ${CONFIG.maxItems} items.`; return; }
-    for (let i = 0; i < n; i++) { const d = clone(state); d.qty = qty; d.vNum = valveNum(i); d.vCount = 1; items.push({ id: uid(), d }); }
+    for (let i = 0; i < n; i++) { const d = clone(state); d.qty = qty; d.vNum = valveNum(i); d.vStart = d.vEnd = (state.vStart | 0) + i; items.push({ id: uid(), d }); }
   } else {
     if (items.length >= CONFIG.maxItems) { $('warn').textContent = `List limit is ${CONFIG.maxItems} items.`; return; }
     const d = clone(state); d.qty = qty; items.push({ id: uid(), d });
@@ -432,8 +317,9 @@ function describe(d) {
   const L = layout(d);
   const txt = activeLines(d).map((l) => l.text).join(' / ');
   const col = d.combo;
-  const kind = d.type === 'valve' ? 'Valve tag (' + d.shape + ')' : d.type === 'ring' ? `Ring tag (${d.button} mm, ${d.ringShape === 'round' ? 'round' : 'rectangular'})` : KIND[d.type];
-  return { L, txt, col, kind, size: `${frac(L.W)}" × ${frac(L.H)}"`, thick: d.thick === 0.0625 ? '1/16"' : '1/8"' };
+  const kind = d.type === 'valve' ? 'Valve tag (' + d.shape + ')' : d.type === 'ring' ? `Ring tag (${d.ringShape === 'round' ? d.ringMM + ' mm round' : 'rectangular'}, ${d.button} mm ${d.keyed ? 'keyed' : 'plain'} hole)` : KIND[d.type];
+  const mount = d.type === 'ring' ? '' : d.mount === 'tie' ? `tie-wrap slots (${d.tieW} in tie)` : d.mount === 'holes' ? (d.type === 'valve' ? '1 hole' : d.holes + ' holes') : 'no holes';
+  return { L, txt, col, kind, mount, size: `${frac(L.W)}" × ${frac(L.H)}"`, thick: d.thick === 0.0625 ? '1/16"' : '1/8"' };
 }
 function renderList(skipFetch) {
   const has = items.length > 0;
@@ -442,7 +328,7 @@ function renderList(skipFetch) {
   $('totRow').classList.toggle('hide', !has);
   $('listBody').innerHTML = items.map((it) => {
     const info = describe(it.d);
-    const opts = [info.size, info.thick, info.col, it.d.type === 'ring' ? '' : !it.d.holes ? 'no holes' : it.d.type === 'valve' ? '1 hole' : it.d.holes + ' holes', it.d.adhesive ? 'adhesive' : '', it.d.bevel ? 'bevel' : ''].filter(Boolean).join(' · ');
+    const opts = [info.size, info.thick, info.col, info.mount, it.d.adhesive ? 'adhesive' : ''].filter(Boolean).join(' · ');
     return `<tr>
       <td class="thumb">${plateSVG(it.d, info.L)}</td>
       <td><b>${esc(info.kind)}</b><br>${esc(info.txt)}<br><span class="note">${esc(opts)}${it.d.ref ? '<br>Ref: ' + esc(it.d.ref) : ''}</span></td>
@@ -464,8 +350,7 @@ function renderList(skipFetch) {
   $('listBody').querySelectorAll('[data-edit]').forEach((el) => el.addEventListener('click', () => {
     const it = items.find((x) => x.id === el.dataset.edit);
     state = Object.assign(clone(DEFAULT), clone(it.d)); editId = it.id;
-    if (state.type === 'valve') { const m = /^(.*?)(\d+)$/.exec(state.vNum); if (m) { state.vPrefix = m[1]; state.vStart = parseInt(m[2], 10); state.vDigits = m[2].length; } }
-    state.vCount = 1;
+    if (state.type === 'valve') { const m = /^(.*?)(\d+)$/.exec(state.vNum); if (m) { state.vPrefix = m[1]; state.vStart = state.vEnd = parseInt(m[2], 10); state.vDigits = m[2].length; } }
     syncForm(); render(); window.scrollTo({ top: 0, behavior: 'smooth' });
   }));
 }
@@ -516,7 +401,7 @@ function importCSV(text) {
     d.qty = Math.max(1, parseInt(get('qty'), 10) || 1);
     const c = COMBOS.find((x) => x[0].toLowerCase() === get('colour').toLowerCase()); if (c) { d.combo = c[0]; d.bg = c[1]; d.fg = c[2]; }
     d.thick = get('thickness_in') === '0.125' ? 0.125 : 0.0625;
-    const hs = parseInt(get('holes'), 10); d.holes = [0, 2, 4].includes(hs) ? hs : 2;
+    const hs = parseInt(get('holes'), 10); if (hs === 0) d.mount = 'none'; else { d.mount = 'holes'; d.holes = hs === 4 ? 4 : 2; }
     d.ref = get('reference').slice(0, 60);
     items.push({ id: uid(), d }); added++;
   });
@@ -532,7 +417,7 @@ function proofSheet() {
   const body = items.map((it, i) => {
     const info = describe(it.d);
     return `<section><h3>${i + 1}. ${esc(info.kind)} — qty ${it.d.qty}</h3>${plateSVG(it.d, info.L)}
-      <p>${esc(info.size)} · ${esc(info.thick)} · ${esc(info.col)} · ${it.d.type === 'ring' ? it.d.button + ' mm button hole' : !it.d.holes ? 'no holes' : it.d.type === 'valve' ? '1 hole' : it.d.holes + ' holes'}${it.d.adhesive ? ' · adhesive' : ''}${it.d.bevel ? ' · bevelled' : ''}${it.d.ref ? ' · Ref: ' + esc(it.d.ref) : ''}</p></section>`;
+      <p>${esc(info.size)} · ${esc(info.thick)} · ${esc(info.col)} · ${esc(info.mount || (it.d.button + ' mm button hole'))}${it.d.adhesive ? ' · adhesive' : ''}${it.d.ref ? ' · Ref: ' + esc(it.d.ref) : ''}</p></section>`;
   }).join('');
   w.document.write(`<!doctype html><title>Proof sheet</title><style>body{font:14px system-ui,Arial;margin:24px}section{break-inside:avoid;margin-bottom:22px}svg{display:block;margin:6px 0}p{margin:4px 0;color:#444}</style><h2>${esc(CONFIG.brand)} — proof sheet</h2><p>Drawn at actual size. Draft only; not approved for production. The official proof sheet with full specifications is emailed after you request a quote.</p>${body}`);
   w.document.close();

@@ -1,14 +1,20 @@
 
-:root{--ink:#1b2430;--mut:#5b6675;--line:#d8dde5;--bg:#f4f6f9;--card:#fff;--acc:#0b5cab;--acc2:#084580;--bad:#b3261e;--ok:#1b7a3d}
+:root{
+  /* Labrador flag colours: white, blue and spruce green (approximate; adjust here) */
+  --lab-white:#ffffff;--lab-blue:#0067a5;--lab-blue-dk:#004f80;--lab-green:#00843d;--lab-green-dk:#006a31;
+  --ink:#1b2430;--mut:#5b6675;--line:#d8dde5;--bg:#f3f6f8;--card:#fff;--acc:var(--lab-blue);--acc2:var(--lab-blue-dk);--bad:#b3261e;--ok:var(--lab-green)}
 *{box-sizing:border-box}
 body{margin:0;font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;color:var(--ink);background:var(--bg)}
-header{background:#fff;border-bottom:1px solid var(--line);padding:12px 20px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
-header h1{font-size:18px;margin:0}
+header{background:var(--lab-white);border-bottom:6px solid var(--lab-blue);box-shadow:inset 0 -3px 0 var(--lab-green);padding:12px 20px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+header h1{font-size:20px;margin:0;color:var(--lab-green);letter-spacing:.01em}
+header .brand{display:flex;align-items:center;gap:12px}
+header .flag{width:48px;height:32px;border:1px solid var(--line);border-radius:3px;flex:none}
+header .tag{font-size:12.5px;color:var(--lab-blue)}
 header .sp{flex:1}
 main{max-width:1300px;margin:0 auto;padding:16px;display:grid;grid-template-columns:minmax(320px,430px) 1fr;gap:16px;align-items:start}
 @media(max-width:900px){main{grid-template-columns:1fr}}
 .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin-bottom:14px}
-.card h2{font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);margin:0 0 10px}
+.card h2{font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--lab-blue);margin:0 0 10px}
 .row{display:flex;gap:10px;margin-bottom:10px;flex-wrap:wrap}
 .row>label{flex:1;min-width:110px;font-size:13px;color:var(--mut)}
 label.inline{display:flex;align-items:center;gap:6px;color:var(--ink);font-size:14px;min-width:0;flex:none}
@@ -22,7 +28,7 @@ button.sm{padding:3px 8px;font-size:13px}
 .tabs{display:flex;gap:6px;flex-wrap:wrap}
 .tabs label{border:1px solid var(--line);border-radius:6px;padding:7px 12px;cursor:pointer;font-size:14px;color:var(--ink)}
 .tabs input{display:none}
-.tabs label:has(input:checked){background:var(--acc);border-color:var(--acc);color:#fff}
+.tabs label:has(input:checked){background:var(--lab-green);border-color:var(--lab-green);color:#fff}
 .lines .ln{display:flex;gap:6px;margin-bottom:6px}
 .lines .ln input{margin:0}.lines .ln select{width:78px;margin:0}
 .stage{background:repeating-conic-gradient(#eceff3 0 25%,#f7f8fa 0 50%) 0 0/20px 20px;border:1px solid var(--line);border-radius:8px;padding:18px;overflow:auto;display:flex;justify-content:center}
@@ -46,3 +52,5 @@ fieldset.app{border:1px solid #d5dbe3;border-radius:8px;padding:10px 12px;margin
 fieldset.app legend{font-weight:600;padding:0 6px}
 .checks{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:4px}
 .checks label.inline{margin:0}
+select.preset{margin-bottom:4px}
+.card{border-top:3px solid var(--lab-green)}

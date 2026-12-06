@@ -28,12 +28,22 @@ function specRows(it) {
     ['Font / letter height', `${d.font}, ${frac(L.C)}" (${mm(L.C)}) cap height`]
   ];
   if (d.type === 'valve') rows.push(['Shape', `${d.shape[0].toUpperCase() + d.shape.slice(1)}, ${frac(d.dia)}" ${d.shape === 'round' ? 'diameter' : 'across flats'}`]);
-  if (d.type === 'ring') rows.push(['Shape / button hole', `${d.ringShape === 'round' ? 'Round' : 'Rectangular'}, ${d.button} mm operator (${(engine.RING_HOLES[d.button] * 25.4).toFixed(1)} mm hole, centred)`]);
+  if (d.type === 'ring') {
+    const b = engine.RING_BUTTONS[d.button];
+    rows.push(['Shape', d.ringShape === 'round' ? `Round, ${d.ringMM} mm (${(d.ringMM / 25.4).toFixed(3)}") outside diameter; text curved around the button` : 'Rectangular; straight text above and below the button']);
+    rows.push(['Button hole', `${d.button} mm operator: ${b.hole} mm hole, centred, ${d.keyed ? `keyed (${b.keyW} mm wide x ${b.keyD} mm deep notch at 12 o'clock)` : 'plain round'}`]);
+  }
   if (d.type === 'pipe') rows.push(['Flow arrow', { none: 'None', left: 'Left', right: 'Right', both: 'Both directions' }[d.arrow]]);
-  if (d.type !== 'ring') rows.push(['Holes', d.holes ? `${d.type === 'valve' ? 1 : d.holes} x ${frac(d.holeDia)}" dia., ${frac(d.inset)}" from edge to centre` : 'None']);
+  if (d.type !== 'ring') {
+    if (d.mount === 'tie') {
+      const sl = engine.geo.tieSlot(d), n = d.type === 'valve' ? 1 : 4;
+      rows.push(['Mounting', `Tie-wrap slots: ${n} x ${sl.len.toFixed(3)}" x ${sl.wid.toFixed(3)}" (${mm(sl.len)} x ${mm(sl.wid)}) for ${d.tieW}" wide x ${d.tieT}" thick ties${n === 4 ? ', two at each end' : ', at top'}`]);
+    } else if (d.mount === 'holes') {
+      rows.push(['Mounting', `Screw holes: ${d.holes} x ${frac(d.holeDia)}" dia., ${frac(d.inset)}" from edge to centre`]);
+    } else rows.push(['Mounting', 'No holes or slots']);
+  }
   if (d.type === 'nameplate' || d.type === 'pipe' || (d.type === 'ring' && d.ringShape === 'rect')) rows.push(['Corners', d.radius ? `${frac(d.radius)}" radius` : 'Square']);
-  rows.push(['Edge', d.bevel ? 'Bevelled' : 'Square cut']);
-  rows.push(['Mounting', d.adhesive ? 'Adhesive back' : 'No adhesive']);
+  rows.push(['Adhesive', d.adhesive ? 'Adhesive back' : 'None']);
   if (d.ref) rows.push(['Your reference', d.ref]);
   rows.push(['Quantity / price', `${d.qty} @ ${money(it.unit)} = ${money(it.line)}   ($${it.ratePerSqIn.toFixed(2)}/sq in)`]);
   return rows;
