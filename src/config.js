@@ -16,6 +16,8 @@ module.exports = {
   gstNumber: env.GST_NUMBER || '',                    // GST/HST registration number for invoices (leave blank if not registered)
   paymentTerms: env.PAYMENT_TERMS || 'Payment is due within 30 days of the invoice date.',
   invoiceDueDays: parseInt(env.INVOICE_DUE_DAYS, 10) || 30,
+  // Laser sheet for LightBurn export, "width x height" in inches (width = laser X axis).
+  laserSheet: (() => { const m = /^\s*([\d.]+)\s*x\s*([\d.]+)\s*$/i.exec(env.LASER_SHEET_IN || '19x12'); return m ? { w: +m[1], h: +m[2] } : { w: 19, h: 12 }; })(),
   resendKey: env.RESEND_API_KEY || '',               // email over HTTPS (works on any host); takes priority over SMTP
   sendCustomerCopy: env.SEND_CUSTOMER_COPY !== 'false',
   smtp: {

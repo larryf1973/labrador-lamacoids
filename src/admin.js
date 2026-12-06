@@ -12,6 +12,7 @@ const engine = require('./engine');
 const { STATUSES, KEYS, adminLabel, customerLabel, orderTotals, taxFor } = require('./status');
 const { buildProofPDF } = require('./proof');
 const { buildInvoicePDF } = require('./invoice');
+const { buildLightBurn } = require('./lightburn');
 
 const { esc } = engine;
 const NUMBER_RE = /^Q\d{8}-\d{4,}$/;
@@ -132,6 +133,18 @@ function createAdminRouter({ db, cfg, mailer, describeApplication, uploads }) {
     res.type('application/pdf').send(pdf);
   });
 
+  // ---- LightBurn production file(s) ----
+  const lightburnFor = (q) => buildLightBurn({ evaluated: engine.evaluate(q.items, cfg.limits), sheet: cfg.laserSheet, quoteNumber: q.number, loadUpload: uploads.load });
+  r.get('/quotes/:number/lightburn.svg', (req, res) => {
+    const q = getQuote(req, res); if (!q) return;
+    const lb = lightburnFor(q);
+    const i = Math.max(1, parseInt(req.query.sheet, 10) || 1) - 1;
+    if (!lb.sheets[i]) return res.status(404).send(page('No sheet', 'quotes', '<h1>No tags to export</h1>'));
+    const suffix = lb.sheets.length > 1 ? `-sheet${i + 1}of${lb.sheets.length}` : '';
+    db.addEvent(q.number, `LightBurn file downloaded${suffix ? ` (sheet ${i + 1} of ${lb.sheets.length})` : ''}`);
+    res.type('image/svg+xml').set('Content-Disposition', `attachment; filename="${q.number}${suffix}.svg"`).send(lb.sheets[i].svg);
+  });
+
   r.get('/quotes/:number', (req, res) => {
     const q = getQuote(req, res); if (!q) return;
     const ev = engine.evaluate(q.items, cfg.limits);
@@ -180,6 +193,19 @@ function createAdminRouter({ db, cfg, mailer, describeApplication, uploads }) {
         <label class="chk"><input type="checkbox" name="notify" value="1"> Email the customer about this update (status, price and tracking)</label>
         <div style="margin-top:10px"><button class="pri">Save</button></div>
       </form>
+      ${(() => {
+        const lb = lightburnFor(q);
+        const approved = ['approved', 'in_production', 'shipped', 'completed'].includes(q.status);
+        const links = lb.sheets.map((s, i) => `<a href="/admin/quotes/${esc(q.number)}/lightburn.svg?sheet=${i + 1}"><button class="${approved ? 'ok' : ''}" type="button">Download ${lb.sheets.length > 1 ? `sheet ${i + 1} of ${lb.sheets.length}` : 'SVG'} (${s.count} tags)</button></a>`).join(' ');
+        return `<div class="card"><h2>Production file for LightBurn</h2>
+          ${approved ? '' : '<p class="err" style="padding:6px 10px;border-radius:6px">The customer has not approved this proof yet.</p>'}
+          <p>${links || 'No tags to export.'}</p>
+          <p class="mut">${lb.placed} tags nested on ${cfg.laserSheet.w} x ${cfg.laserSheet.h} in sheets, each tag repeated by its quantity. Sizes are in millimetres and text is converted to outlines.
+          Layers: <b>black fill = engrave</b>, <b style="color:#d00">red line = cut</b> (outline, holes, slots)${lb.notes.some((x) => /placeholder|by hand|missing|could not/.test(x)) ? ', <b style="color:#00f">blue dashed = logo placeholder (set to no output)</b>' : ''}.
+          Run the cut layer last so tags don't move while engraving.</p>
+          ${lb.oversize.length ? `<p class="err" style="padding:6px 10px;border-radius:6px">Too big for the sheet and left out: item ${lb.oversize.join(', ')}.</p>` : ''}
+          ${lb.notes.length ? `<ul class="mut">${lb.notes.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}</div>`;
+      })()}
       <div class="card"><h2>Invoices</h2>
         <table><tr><th>Invoice</th><th>Date</th><th class="r">Total</th><th>Status</th><th></th></tr>${invoices || '<tr><td colspan="5" class="mut">No invoices yet.</td></tr>'}</table>
         <form method="post" action="/admin/quotes/${esc(q.number)}/invoice" style="margin-top:10px"><button class="ok">Create invoice from current totals (${money(t.total)})</button></form>

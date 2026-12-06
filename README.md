@@ -33,6 +33,7 @@ Website at **labrador-lamacoids.biglandventures.ca**. Customers design lamacoid 
   - each order page shows the customer, application answers and tags (with drawings), and lets you set your price, shipping, tax, status (New → Reviewing → Quoted → Approved → In production → Shipped → Completed, or Cancelled), carrier and tracking number, internal notes, and an optional email to the customer
   - **Invoices:** create one from an order's totals (numbered `INV-2026-0001`), view the PDF, email it to the customer, mark it paid or void it. The invoice list shows the amount outstanding.
   - **Customers:** registered accounts and their quote counts.
+  - **Production file for LightBurn:** on each order page, **Download SVG** nests all the order's tags (each repeated by its quantity) on a laser sheet. The file is in millimetres with text converted to outlines. Black fill is engrave; red hairline is cut (outline, holes, slots, button holes). Orders too big for one sheet get one download per sheet. Sheet size is set by `LASER_SHEET_IN` (default `19x12`, width x height in inches, width along the laser's X axis). Raster logos come in as images; SVG logos come in their own colours, so check their layer. PDF artwork shows as a blue dashed box (set to no output) for you to import by hand.
 
 ## Page layout
 The design steps run down the left: type, size (with the inch/mm switch), colour, text, logo, then options. The preview, tag list and quote form stay in view on the right; that column scrolls on its own when the pointer is over it.

@@ -33,6 +33,8 @@ services:
         value: "true"
       - key: HOME_PROVINCE
         value: NL
+      - key: LASER_SHEET_IN
+        value: 19x12
       - key: SHOP_EMAIL
         value: larry.flemming@gmail.com
       - key: MAIL_FROM
