@@ -23,7 +23,7 @@ function specRows(it) {
     ['Overall size', `${frac(L.W)}" x ${frac(L.H)}"  (${mm(L.W)} x ${mm(L.H)})`],
     ['Priced area', `${it.areaSqIn.toFixed(2)} sq in`],
     ['Material', `${d.thick === 0.0625 ? '1/16" (1.6 mm)' : '1/8" (3.2 mm)'} two-ply engraving laminate`],
-    ['Colour', `${d.combo} (face / engraved letters)`],
+    ['Colour', `${engine.geo.comboLabel(d.combo)} (engraved letters on face colour)`],
     ['Text', text || '-'],
     ['Font / letter height', `${d.font}, ${frac(L.C)}" (${mm(L.C)}) cap height`]
   ];
@@ -40,6 +40,9 @@ function specRows(it) {
       rows.push(['Mounting', `Tie-wrap slots: ${n} x ${sl.len.toFixed(3)}" x ${sl.wid.toFixed(3)}" (${mm(sl.len)} x ${mm(sl.wid)}) for ${d.tieW}" wide x ${d.tieT}" thick ties${n === 4 ? ', two at each end' : ', at top'}`]);
     } else if (d.mount === 'holes') {
       rows.push(['Mounting', `Screw holes: ${d.holes} x ${frac(d.holeDia)}" dia., ${frac(d.inset)}" from edge to centre`]);
+    } else if (d.mount === 'rivets') {
+      const rv = engine.geo.RIVETS[d.rivet];
+      rows.push(['Mounting', `Rivet holes for ${rv.label} rivets: ${d.holes} x ${rv.hole.toFixed(4)}" (${mm(rv.hole)}) dia., ${frac(d.inset)}" from edge to centre`]);
     } else rows.push(['Mounting', 'No holes or slots']);
   }
   if (d.type === 'nameplate' || d.type === 'pipe' || (d.type === 'ring' && d.ringShape === 'rect')) rows.push(['Corners', d.radius ? `${frac(d.radius)}" radius` : 'Square']);

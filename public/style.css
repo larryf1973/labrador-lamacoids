@@ -7,8 +7,7 @@
 body{margin:0;font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;color:var(--ink);background:var(--bg)}
 header{background:var(--lab-white);border-bottom:6px solid var(--lab-blue);box-shadow:inset 0 -3px 0 var(--lab-green);padding:12px 20px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
 header h1{font-size:20px;margin:0;color:var(--lab-green);letter-spacing:.01em}
-header .brand{display:flex;align-items:center;gap:12px}
-header .flag{width:48px;height:32px;border:1px solid var(--line);border-radius:3px;flex:none}
+header .brand{display:flex;flex-direction:column}
 header .tag{font-size:12.5px;color:var(--lab-blue)}
 header .sp{flex:1}
 main{max-width:1300px;margin:0 auto;padding:16px;display:grid;grid-template-columns:minmax(320px,430px) 1fr;gap:16px;align-items:start}
@@ -54,3 +53,37 @@ fieldset.app legend{font-weight:600;padding:0 6px}
 .checks label.inline{margin:0}
 select.preset{margin-bottom:4px}
 .card{border-top:3px solid var(--lab-green)}
+
+/* units switch */
+.units{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--mut)}
+.units .on{color:var(--lab-blue);font-weight:700}
+.switch{position:relative;display:inline-block;width:46px;height:24px;flex:none}
+.switch input{opacity:0;width:0;height:0}
+.switch .knob{position:absolute;inset:0;background:var(--lab-blue);border-radius:24px;cursor:pointer;transition:background .15s}
+.switch .knob::before{content:"";position:absolute;width:18px;height:18px;left:3px;top:3px;background:#fff;border-radius:50%;transition:transform .15s}
+.switch input:checked+.knob{background:var(--lab-green)}
+.switch input:checked+.knob::before{transform:translateX(22px)}
+.switch input:focus-visible+.knob{outline:2px solid var(--ink);outline-offset:2px}
+button.acct{font-weight:600;color:var(--lab-blue);border-color:var(--lab-blue)}
+/* job bar */
+.jobbar{background:#fff;border-bottom:1px solid var(--line);padding:8px 20px;display:flex;gap:10px 18px;align-items:center;flex-wrap:wrap}
+.jobinfo{font-size:14px}.jobinfo b{color:var(--lab-green)}
+.jobbtns{display:flex;gap:6px;flex-wrap:wrap}.csv{display:flex;gap:6px;margin-left:auto;flex-wrap:wrap}
+.pill{display:inline-block;padding:1px 8px;border-radius:10px;font-size:12px;background:#e8edf2;color:var(--ink);vertical-align:middle}
+.pill.draft{background:#fff1c2}.pill.sub{background:#d8f2e0}.pill.past{background:#e2e6ea}
+/* colour swatches */
+.swatches{display:flex;flex-wrap:wrap;gap:8px;width:100%}
+.swatch{display:flex;flex-direction:column;align-items:center;gap:4px;padding:6px;border:2px solid var(--line);border-radius:8px;background:#fff;cursor:pointer;min-width:86px}
+.swatch .chip{display:flex;align-items:center;justify-content:center;width:72px;height:34px;border-radius:4px;font:700 15px/1 Arial,sans-serif;letter-spacing:.04em;border:1px solid rgba(0,0,0,.25)}
+.swatch .nm{font-size:11.5px;color:var(--ink)}
+.swatch[aria-checked="true"]{border-color:var(--lab-green);box-shadow:0 0 0 2px rgba(0,132,61,.25)}
+.swatch:focus-visible{outline:2px solid var(--lab-blue);outline-offset:2px}
+/* dialog */
+dialog{border:0;border-radius:10px;padding:0;width:min(640px,94vw);max-height:90vh;box-shadow:0 10px 40px rgba(0,0,0,.25)}
+dialog::backdrop{background:rgba(20,30,40,.45)}
+.dlg{padding:18px 20px}.dlg h3{margin:0 0 10px;color:var(--lab-blue)}
+.dlg .acts{display:flex;gap:8px;justify-content:flex-end;margin-top:14px;flex-wrap:wrap}
+.dlg .lnk{background:none;border:0;color:var(--lab-blue);padding:0;text-decoration:underline;cursor:pointer}
+.dlg table{font-size:13.5px}.dlg .kv td:first-child{color:var(--mut);width:38%}
+.dlg .msg{margin-top:8px}.joblist td{vertical-align:middle}.joblist tr.cur{background:#f0f7f2}
+.tabs2{display:flex;gap:6px;margin-bottom:10px}.tabs2 button.on{background:var(--lab-green);border-color:var(--lab-green);color:#fff}

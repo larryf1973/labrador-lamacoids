@@ -91,7 +91,42 @@ function createMailer(cfg) {
     });
   }
 
-  return { sendQuoteEmails, sendApprovalNotice, live, mode };
+  async function sendPasswordReset({ to, url }) {
+    await send({
+      to, replyTo: cfg.shopEmail || undefined,
+      subject: `${cfg.brand}: reset your password`,
+      text: `Someone (hopefully you) asked to reset the password for your ${cfg.brand} account.\n\nSet a new password here (link expires in 1 hour):\n${url}\n\nIf you didn't ask for this, ignore this email; your password stays the same.`,
+      html: `<p>Someone (hopefully you) asked to reset the password for your ${esc(cfg.brand)} account.</p><p><a href="${esc(url)}">Set a new password</a> (link expires in 1 hour).</p><p>If you didn't ask for this, ignore this email; your password stays the same.</p>`
+    });
+  }
+
+  /** Order update to the customer (status change, final price, tracking). */
+  async function sendStatusUpdate({ quote, statusLabel, message, totals, tracking }) {
+    const money = (n) => new Intl.NumberFormat('en-CA', { style: 'currency', currency: 'CAD' }).format(n);
+    const rows = [];
+    if (totals && totals.priced) rows.push(['Subtotal', money(totals.subtotal)], ...(totals.shipping ? [['Shipping', money(totals.shipping)]] : []), [totals.taxLabel, money(totals.tax)], ['Total', money(totals.total)]);
+    if (tracking && tracking.number) rows.push(['Tracking', `${tracking.carrier ? tracking.carrier + ' ' : ''}${tracking.number}`]);
+    const approve = quote.status === 'quoted' && quote.token ? `${cfg.baseUrl}/approve/${quote.token}` : '';
+    await send({
+      to: quote.customer.email, replyTo: cfg.shopEmail || undefined,
+      subject: `${cfg.brand}: order ${quote.number} - ${statusLabel}`,
+      text: `Hello ${quote.customer.name},\n\nYour order ${quote.number} is now: ${statusLabel}.\n${message ? '\n' + message + '\n' : ''}${rows.length ? '\n' + rows.map(([k, v]) => `${k}: ${v}`).join('\n') + '\n' : ''}${approve ? `\nTo approve this quote and artwork: ${approve}\n` : ''}\nYou can see your order any time by signing in at ${cfg.baseUrl}\n\n${cfg.brand}`,
+      html: `<p>Hello ${esc(quote.customer.name)},</p><p>Your order <b>${esc(quote.number)}</b> is now: <b>${esc(statusLabel)}</b>.</p>${message ? `<p>${esc(message).replace(/\n/g, '<br>')}</p>` : ''}${rows.length ? `<table cellpadding="4">${rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td><b>${esc(v)}</b></td></tr>`).join('')}</table>` : ''}${approve ? `<p><a href="${esc(approve)}">Approve this quote and artwork</a></p>` : ''}<p>You can see your order any time by <a href="${esc(cfg.baseUrl)}">signing in</a>.</p><p>${esc(cfg.brand)}</p>`
+    });
+  }
+
+  async function sendInvoice({ quote, invoice, pdf }) {
+    const money = (n) => new Intl.NumberFormat('en-CA', { style: 'currency', currency: 'CAD' }).format(n);
+    await send({
+      to: quote.customer.email, replyTo: cfg.shopEmail || undefined,
+      subject: `${cfg.brand}: invoice ${invoice.number} for order ${quote.number}`,
+      text: `Hello ${quote.customer.name},\n\nYour invoice ${invoice.number} for ${money(invoice.total)} is attached.${invoice.due_date ? ' Due ' + invoice.due_date + '.' : ''}\n\n${cfg.paymentTerms}\n\n${cfg.brand}`,
+      html: `<p>Hello ${esc(quote.customer.name)},</p><p>Your invoice <b>${esc(invoice.number)}</b> for <b>${esc(money(invoice.total))}</b> is attached.${invoice.due_date ? ' Due ' + esc(invoice.due_date) + '.' : ''}</p><p>${esc(cfg.paymentTerms)}</p><p>${esc(cfg.brand)}</p>`,
+      attachments: [{ filename: `${invoice.number}.pdf`, content: pdf, contentType: 'application/pdf' }]
+    });
+  }
+
+  return { sendQuoteEmails, sendApprovalNotice, sendPasswordReset, sendStatusUpdate, sendInvoice, live, mode };
 }
 
 module.exports = { createMailer };

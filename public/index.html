@@ -12,16 +12,36 @@
 <body>
 <header>
   <div class="brand">
-    <svg class="flag" viewBox="0 0 30 20" aria-hidden="true"><rect width="30" height="10" fill="#ffffff"/><rect y="10" width="30" height="10" fill="#0067a5"/><path d="M5 2 L5 18 M5 5 L9 3 M5 8 L10 6 M5 11 L10 9 M5 14 L9 12 M5 5 L2 4 M5 9 L1.5 8 M5 13 L2 12" stroke="#00843d" stroke-width="1.4" stroke-linecap="round" fill="none"/></svg>
-    <div><h1 id="brandName">Labrador Lamacoids</h1>
-    <span class="tag">Lamacoid designer &amp; quote request · Made in Labrador</span></div>
+    <h1 id="brandName">Labrador Lamacoids</h1>
+    <span class="tag">Lamacoid designer &amp; quote request · Made in Labrador</span>
   </div>
   <span class="sp"></span>
-  <button id="btnImport" class="sm">Import CSV</button>
-  <button id="btnExport" class="sm">Export CSV</button>
-  <button id="btnTemplate" class="sm">CSV template</button>
-  <input type="file" id="fileImport" accept=".csv,text/csv" class="hide">
+  <div class="units" role="group" aria-label="Units">
+    <span id="uIn" class="on">inches</span>
+    <label class="switch"><input type="checkbox" id="unitsMM" aria-label="Show dimensions in millimetres"><span class="knob"></span></label>
+    <span id="uMM">mm</span>
+  </div>
+  <button id="btnAccount" class="acct">Sign in</button>
 </header>
+
+<nav class="jobbar">
+  <div class="jobinfo">Job: <b id="jobName">New job</b> <span id="jobStatus" class="pill">not saved</span></div>
+  <div class="jobbtns">
+    <button id="btnNewJob">New job</button>
+    <button id="btnOpenJob">Open job</button>
+    <button id="btnEditJob">Edit job</button>
+    <button id="btnJobDetails">Job details</button>
+    <button id="btnSaveJob" class="pri">Save job</button>
+  </div>
+  <div class="csv">
+    <button id="btnImport" class="sm">Import CSV</button>
+    <button id="btnExport" class="sm">Export CSV</button>
+    <button id="btnTemplate" class="sm">CSV template</button>
+    <input type="file" id="fileImport" accept=".csv,text/csv" class="hide">
+  </div>
+</nav>
+
+<dialog id="dlg"><div id="dlgBody"></div></dialog>
 
 <main>
 <!-- ============ DESIGN CONTROLS ============ -->
@@ -112,15 +132,15 @@
       </label>
     </div>
     <div class="row only" data-only="nameplate,pipe" id="rowPlate">
-      <label>Width (in)<input type="number" data-k="w" data-num min="0.5" max="24" step="0.0625"></label>
-      <label>Height (in)<input type="number" data-k="h" data-num min="0.5" max="24" step="0.0625"></label>
+      <label>Width (<span class="u">in</span>)<input type="number" data-k="w" data-num data-len min="0.5" max="24" step="0.0625"></label>
+      <label>Height (<span class="u">in</span>)<input type="number" data-k="h" data-num data-len min="0.5" max="24" step="0.0625"></label>
       <label>Preset
         <select id="preset"><option value="">Choose…</option></select>
       </label>
     </div>
     <div class="row only" data-only="nameplate,pipe" id="rowLetter">
-      <label>Letter height (in)
-        <input type="number" data-k="letterH" data-num min="0.0625" max="4" step="0.0625" list="letterList">
+      <label>Letter height (<span class="u">in</span>)
+        <input type="number" data-k="letterH" data-num data-len min="0.0625" max="4" step="0.0625" list="letterList">
         <datalist id="letterList"><option value="0.125"><option value="0.1875"><option value="0.25"><option value="0.375"><option value="0.5"><option value="0.75"><option value="1"></datalist>
       </label>
     </div>
@@ -128,7 +148,7 @@
       <label>Shape
         <select data-k="shape"><option value="round">Round</option><option value="square">Square</option><option value="octagon">Octagon</option></select>
       </label>
-      <label>Diameter / side (in)<input type="number" data-k="dia" data-num min="0.75" max="6" step="0.0625"></label>
+      <label>Diameter / side (<span class="u">in</span>)<input type="number" data-k="dia" data-num data-len min="0.75" max="6" step="0.0625"></label>
     </div>
     <div class="row only" data-only="ring">
       <label>Button / light size
@@ -149,15 +169,15 @@
       </label>
     </div>
     <div class="row only" data-only="ring" id="rowRingRect">
-      <label>Width (in)<input type="number" data-k="w" data-num min="0.5" max="24" step="0.0625"></label>
-      <label>Height (in)<input type="number" data-k="h" data-num min="0.5" max="24" step="0.0625"></label>
+      <label>Width (<span class="u">in</span>)<input type="number" data-k="w" data-num data-len min="0.5" max="24" step="0.0625"></label>
+      <label>Height (<span class="u">in</span>)<input type="number" data-k="h" data-num data-len min="0.5" max="24" step="0.0625"></label>
     </div>
   </div>
 
   <div class="card">
     <h2>4 · Colour</h2>
     <div class="row">
-      <label>Laminate (face / engraved letters)<select id="combo" data-k="combo"></select></label>
+      <div class="swatches" id="swatches" role="radiogroup" aria-label="Laminate colour"></div>
     </div>
     <p class="note">Standard industrial colours, stocked in 1/16" and 1/8". Need a colour not listed? Ask in the notes.</p>
   </div>
@@ -169,7 +189,7 @@
         <select data-k="thick" data-num id="thickSel"><option value="0.0625">1/16"</option><option value="0.125">1/8"</option></select>
       </label>
       <label id="lblMount">Mounting
-        <select data-k="mount"><option value="none">None (adhesive or loose)</option><option value="holes">Screw holes</option><option value="tie">Tie-wrap slots</option></select>
+        <select data-k="mount"><option value="none">None (adhesive or loose)</option><option value="holes">Screw holes</option><option value="rivets">Rivet holes</option><option value="tie">Tie-wrap slots</option></select>
       </label>
       <label id="lblCorners">Corners
         <select data-k="radius" data-num><option value="0">Square</option><option value="0.0625">1/16" radius</option><option value="0.125">1/8" radius</option><option value="0.25">1/4" radius</option></select>
@@ -179,8 +199,11 @@
       <label id="lblHoleCount">Holes
         <select data-k="holes" data-num><option value="2">2 (one each end)</option><option value="4">4 (corners)</option></select>
       </label>
-      <label>Hole dia. (in)<input type="number" data-k="holeDia" data-num min="0.0625" max="0.5" step="0.03125"></label>
-      <label>Edge inset (in)<input type="number" data-k="inset" data-num min="0.0625" max="1" step="0.03125"></label>
+      <label id="lblHoleDia">Hole dia. (<span class="u">in</span>)<input type="number" data-k="holeDia" data-num data-len min="0.0625" max="0.5" step="0.03125"></label>
+      <label id="lblRivet">Rivet size
+        <select data-k="rivet" id="rivetSel"></select>
+      </label>
+      <label>Edge to hole centre (<span class="u">in</span>)<input type="number" data-k="inset" data-num data-len min="0.0625" max="1" step="0.03125"></label>
     </div>
     <div id="rowTie">
       <div class="row">
@@ -189,13 +212,13 @@
         </label>
       </div>
       <div class="row">
-        <label>Tie width (in)<input type="number" data-k="tieW" data-num min="0.07" max="0.6" step="0.01"></label>
-        <label>Tie thickness (in)<input type="number" data-k="tieT" data-num min="0.02" max="0.2" step="0.005"></label>
+        <label>Tie width (<span class="u">in</span>)<input type="number" data-k="tieW" data-num data-len data-step-mm="0.1" min="0.07" max="0.6" step="0.01"></label>
+        <label>Tie thickness (<span class="u">in</span>)<input type="number" data-k="tieT" data-num data-len data-step-mm="0.1" min="0.02" max="0.2" step="0.005"></label>
       </div>
       <p class="note" id="tieNote"></p>
     </div>
     <label class="inline" style="margin-top:6px"><input type="checkbox" data-k="adhesive"> Adhesive back <span id="adhRate"></span></label>
-    <p class="note">Price: <span id="rateText">per square inch of engraved laminate</span>, based on the overall width × height. Holes, tie-wrap slots and radius corners are included at no charge.</p>
+    <p class="note">Price: <span id="rateText">per square inch of engraved laminate</span>, based on the overall width × height. Holes, rivet holes, tie-wrap slots and radius corners are included at no charge.</p>
   </div>
 
   <div class="card">
@@ -325,6 +348,7 @@
 </main>
 
 <script src="/geometry.js"></script>
+<script src="/jobs.js"></script>
 <script src="/app.js"></script>
 </body>
 </html>

@@ -1,0 +1,285 @@
+'use strict';
+/*
+ * Back office at /admin (HTTP basic auth: ADMIN_USER / ADMIN_PASS).
+ * Quotes and orders: status workflow, final pricing, tracking, notes, history.
+ * Invoices: create from an order, PDF, email to customer, mark paid, void. Customer list.
+ */
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const express = require('express');
+const engine = require('./engine');
+const { STATUSES, KEYS, adminLabel, customerLabel, orderTotals, taxFor } = require('./status');
+const { buildProofPDF } = require('./proof');
+const { buildInvoicePDF } = require('./invoice');
+
+const { esc } = engine;
+const NUMBER_RE = /^Q\d{8}-\d{4,}$/;
+const INV_RE = /^INV-\d{4}-\d{4,}$/;
+const money = (n) => new Intl.NumberFormat('en-CA', { style: 'currency', currency: 'CAD' }).format(n);
+const line = (s, max) => String(s ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max);
+const text = (s, max) => String(s ?? '').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, ' ').trim().slice(0, max);
+const numOrNull = (v) => { const n = parseFloat(String(v ?? '').replace(/[$,\s]/g, '')); return Number.isFinite(n) && n >= 0 && n < 1e7 ? Math.round(n * 100) / 100 : null; };
+const pill = (k) => `<span class="pill s-${esc(k)}">${esc(adminLabel(k))}</span>`;
+
+const CSS = `
+:root{--blue:#0067a5;--green:#00843d;--ink:#1b2430;--mut:#5b6675;--line:#d8dde5}
+*{box-sizing:border-box}body{margin:0;font:14px/1.45 system-ui,Segoe UI,Roboto,Arial,sans-serif;color:var(--ink);background:#f3f6f8}
+header{background:#fff;border-bottom:5px solid var(--blue);box-shadow:inset 0 -2px 0 var(--green);padding:10px 20px;display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+header b{color:var(--green);font-size:17px}header a{color:var(--blue);text-decoration:none;font-weight:600}header a.on{text-decoration:underline}
+main{max-width:1200px;margin:0 auto;padding:16px}
+.card{background:#fff;border:1px solid var(--line);border-radius:8px;padding:14px 16px;margin-bottom:14px}
+h1{font-size:20px;margin:0 0 10px}h2{font-size:14px;text-transform:uppercase;letter-spacing:.05em;color:var(--blue);margin:0 0 10px}
+table{border-collapse:collapse;width:100%}th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{font-size:12px;color:var(--mut);text-transform:uppercase}td.r,th.r{text-align:right}
+a{color:var(--blue)}.mut{color:var(--mut)}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px}
+.kv td:first-child{color:var(--mut);width:40%}
+.pill{display:inline-block;padding:2px 8px;border-radius:10px;font-size:12px;background:#e8edf2;white-space:nowrap}
+.s-new,.s-proof_sent{background:#fff1c2}.s-reviewing{background:#e3ecff}.s-quoted{background:#efe3ff}.s-approved{background:#d8f2e0}
+.s-in_production{background:#d3ecf7}.s-shipped{background:#cfeee0}.s-completed{background:#e2e6ea}.s-cancelled{background:#f6d9d6}
+.s-paid{background:#d8f2e0}.s-unpaid{background:#fff1c2}.s-void{background:#eee}
+.tabs a{display:inline-block;margin:0 6px 6px 0;padding:5px 10px;border:1px solid var(--line);border-radius:6px;text-decoration:none;background:#fff}
+.tabs a.on{background:var(--green);border-color:var(--green);color:#fff}
+form.inline{display:inline}input,select,textarea{font:inherit;padding:6px 8px;border:1px solid var(--line);border-radius:5px;width:100%}
+label{display:block;font-size:12.5px;color:var(--mut);margin-bottom:8px}.row{display:flex;gap:10px;flex-wrap:wrap}.row>label{flex:1;min-width:140px}
+button{font:inherit;padding:7px 14px;border-radius:6px;border:1px solid var(--line);background:#fff;cursor:pointer}
+button.pri{background:var(--blue);border-color:var(--blue);color:#fff;font-weight:600}button.ok{background:var(--green);border-color:var(--green);color:#fff}
+.thumb svg{max-width:130px;height:auto;display:block}.flash{background:#e6f4ea;color:#1b5e20;padding:8px 12px;border-radius:6px;margin-bottom:12px}
+.err{background:#fdecea;color:#b3261e}.chk{display:flex;gap:6px;align-items:center;color:var(--ink);font-size:14px}.chk input{width:auto}
+.stat{font-size:22px;font-weight:700}`;
+
+function createAdminRouter({ db, cfg, mailer, describeApplication }) {
+  const r = express.Router();
+  const proofDir = path.join(cfg.dataDir, 'proofs');
+  const sha = (s) => crypto.createHash('sha256').update(String(s)).digest();
+
+  // ---- basic auth ----
+  r.use((req, res, next) => {
+    if (!cfg.admin.user || !cfg.admin.pass) return res.status(503).send('Admin disabled: set ADMIN_USER and ADMIN_PASS.');
+    const [u, p] = Buffer.from((req.headers.authorization || '').replace(/^Basic /, ''), 'base64').toString().split(/:(.*)/s);
+    const ok = crypto.timingSafeEqual(sha(u || ''), sha(cfg.admin.user)) & crypto.timingSafeEqual(sha(p || ''), sha(cfg.admin.pass));
+    if (!ok) { res.set('WWW-Authenticate', 'Basic realm="admin"'); return res.status(401).send('Authentication required'); }
+    // 'same-origin' so the browser includes an Origin header on the back office's own form posts (checked below).
+    res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'same-origin' });
+    next();
+  });
+  // ---- browsers re-send basic-auth credentials automatically, so block cross-site form posts ----
+  r.use((req, res, next) => {
+    if (req.method !== 'POST') return next();
+    const site = req.get('sec-fetch-site');
+    if (site) return site === 'same-origin' ? next() : res.status(403).send('Blocked: request did not come from this site.');
+    const src = req.get('origin') || req.get('referer') || '';
+    let host = '';
+    try { host = new URL(src).host; } catch (e) { /* missing or bad header */ }
+    if (host !== req.get('host')) return res.status(403).send('Blocked: request did not come from this site.');
+    next();
+  });
+  r.use(express.urlencoded({ extended: false, limit: '100kb' }));
+
+  const page = (title, active, body, flash) => `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${esc(title)} - ${esc(cfg.brand)} admin</title><style>${CSS}</style>
+<header><b>${esc(cfg.brand)} · Back office</b>
+<a href="/admin" class="${active === 'quotes' ? 'on' : ''}">Quotes &amp; orders</a>
+<a href="/admin/invoices" class="${active === 'invoices' ? 'on' : ''}">Invoices</a>
+<a href="/admin/customers" class="${active === 'customers' ? 'on' : ''}">Customers</a>
+<span style="flex:1"></span><a href="/" target="_blank" rel="noopener">Open website ↗</a></header>
+<main>${flash ? `<div class="flash${flash.startsWith('!') ? ' err' : ''}">${esc(flash.replace(/^!/, ''))}</div>` : ''}${body}</main></html>`;
+  const back = (res, url, msg) => res.redirect(303, `${url}${url.includes('?') ? '&' : '?'}msg=${encodeURIComponent(msg)}`);
+
+  // ---------------- quotes list ----------------
+  r.get('/', (req, res) => {
+    const status = KEYS.includes(req.query.status) ? req.query.status : '';
+    const q = line(req.query.q, 80);
+    const counts = db.statusCounts();
+    const open = ['new', 'proof_sent', 'reviewing', 'quoted', 'approved', 'in_production'].reduce((s, k) => s + (counts[k] || 0), 0);
+    const unpaid = db.listInvoices().filter((i) => i.status === 'unpaid');
+    const rows = db.listQuotes({ status, q }).map((x) => {
+      const t = orderTotals({ ...x, delivery: {} }, cfg.homeProvince);
+      return `<tr><td><a href="/admin/quotes/${esc(x.number)}">${esc(x.number)}</a></td><td>${esc(x.created_at.slice(0, 10))}</td>
+      <td>${esc(x.customer.name)}${x.customer.company ? `<br><span class="mut">${esc(x.customer.company)}</span>` : ''}${x.user_id ? ' <span class="pill">account</span>' : ''}</td>
+      <td>${pill(x.status)}</td><td class="r">${money(x.subtotal)}</td><td class="r">${t.priced ? money(t.subtotal) : '<span class="mut">-</span>'}</td></tr>`;
+    }).join('');
+    const tabs = [['', 'All']].concat(STATUSES.filter(([k]) => k !== 'proof_sent' || counts[k]).map(([k, l]) => [k, l]))
+      .map(([k, l]) => `<a class="${k === status ? 'on' : ''}" href="/admin${k ? '?status=' + k : ''}">${esc(l)}${k && counts[k] ? ` (${counts[k]})` : ''}</a>`).join('');
+    res.send(page('Quotes', 'quotes', `
+      <div class="grid">
+        <div class="card"><div class="mut">Open quotes &amp; orders</div><div class="stat">${open}</div></div>
+        <div class="card"><div class="mut">New requests to review</div><div class="stat">${(counts.new || 0) + (counts.proof_sent || 0)}</div></div>
+        <div class="card"><div class="mut">Unpaid invoices</div><div class="stat">${unpaid.length} · ${money(unpaid.reduce((s, i) => s + i.total, 0))}</div></div>
+      </div>
+      <div class="card"><div class="tabs">${tabs}</div>
+      <form method="get" action="/admin" class="row" style="margin:6px 0 10px">${status ? `<input type="hidden" name="status" value="${esc(status)}">` : ''}
+        <label style="flex:3">Search by quote number, name, company or email<input name="q" value="${esc(q)}"></label><label style="flex:0;align-self:end"><button>Search</button></label></form>
+      <table><tr><th>Quote</th><th>Date</th><th>Customer</th><th>Status</th><th class="r">Website estimate</th><th class="r">Your price</th></tr>${rows || '<tr><td colspan="6" class="mut">No quotes.</td></tr>'}</table></div>`, req.query.msg));
+  });
+
+  // ---------------- one quote ----------------
+  const getQuote = (req, res) => {
+    const q = NUMBER_RE.test(req.params.number) ? db.quoteByNumber(req.params.number) : null;
+    if (!q) { res.status(404).send(page('Not found', 'quotes', '<h1>Quote not found</h1>')); return null; }
+    return q;
+  };
+
+  r.get('/quotes/:number.json', (req, res) => {
+    const q = getQuote(req, res); if (!q) return;
+    const { token, ...safe } = q;
+    res.json({ ...safe, events: db.events(q.number), invoices: db.invoicesForQuote(q.number) });
+  });
+  r.get('/quotes/:number/proof.pdf', async (req, res) => {
+    const q = getQuote(req, res); if (!q) return;
+    const file = path.join(proofDir, `${q.number}.pdf`);
+    const pdf = fs.existsSync(file) ? fs.readFileSync(file) : await buildProofPDF({ brand: cfg.brand, quote: q, evaluated: engine.evaluate(q.items, cfg.limits), appRows: describeApplication(q.application) });
+    res.type('application/pdf').send(pdf);
+  });
+
+  r.get('/quotes/:number', (req, res) => {
+    const q = getQuote(req, res); if (!q) return;
+    const ev = engine.evaluate(q.items, cfg.limits);
+    const t = orderTotals(q, cfg.homeProvince);
+    const c = q.customer, d = q.delivery, f = q.final || {}, tr = q.tracking || {};
+    const user = q.user_id ? db.userById(q.user_id) : null;
+    const items = ev.items.map((it, i) => it.ok ? `<tr><td class="thumb">${engine.plateSVG(it.design, it.L)}</td>
+      <td><b>${i + 1}. ${esc(engine.TYPE_NAMES[it.design.type])}</b><br>${esc(engine.activeLines(it.design).map((l) => l.text).join(' / '))}
+      <br><span class="mut">${it.L.W.toFixed(3)}" x ${it.L.H.toFixed(3)}" · ${it.design.thick === 0.125 ? '1/8"' : '1/16"'} · ${esc(engine.geo.comboLabel(it.design.combo))}${it.design.ref ? ' · ref ' + esc(it.design.ref) : ''}</span></td>
+      <td class="r">${it.design.qty}</td><td class="r">${money(it.unit)}</td><td class="r">${money(it.line)}</td></tr>` : `<tr><td colspan="5" class="err">Item ${i + 1}: ${esc(it.error)}</td></tr>`).join('');
+    const invoices = db.invoicesForQuote(q.number).map((inv) => `<tr><td><a href="/admin/invoices/${esc(inv.number)}.pdf" target="_blank">${esc(inv.number)}</a></td><td>${esc(inv.created_at.slice(0, 10))}</td>
+      <td class="r">${money(inv.total)}</td><td>${pill(inv.status)}${inv.emailed_at ? ` <span class="mut">emailed ${esc(inv.emailed_at.slice(0, 10))}</span>` : ''}</td><td>
+      ${inv.status !== 'void' ? `<form class="inline" method="post" action="/admin/invoices/${esc(inv.number)}/email"><button>Email to customer</button></form>
+      <form class="inline" method="post" action="/admin/invoices/${esc(inv.number)}/paid"><input type="hidden" name="paid" value="${inv.status === 'paid' ? '0' : '1'}"><button class="${inv.status === 'paid' ? '' : 'ok'}">${inv.status === 'paid' ? 'Mark unpaid' : 'Mark paid'}</button></form>
+      <form class="inline" method="post" action="/admin/invoices/${esc(inv.number)}/void"><button>Void</button></form>` : ''}</td></tr>`).join('');
+    const history = db.events(q.number).map((e) => `<tr><td>${esc(e.at.slice(0, 16).replace('T', ' '))}</td><td>${e.status ? pill(e.status) : ''}</td><td>${esc(e.note)}${e.emailed ? ' <span class="pill">customer emailed</span>' : ''}</td></tr>`).join('');
+    const statusOpts = STATUSES.filter(([k]) => k !== 'proof_sent' || q.status === 'proof_sent').map(([k, l]) => `<option value="${k}" ${k === q.status ? 'selected' : ''}>${esc(l)}</option>`).join('');
+    const kv = (rows) => `<table class="kv">${rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join('')}</table>`;
+    res.send(page(q.number, 'quotes', `
+      <h1>${esc(q.number)} ${pill(q.status)}</h1>
+      <p class="mut">Received ${esc(q.created_at.slice(0, 16).replace('T', ' '))} UTC · <a href="/admin/quotes/${esc(q.number)}/proof.pdf" target="_blank">Proof sheet PDF</a> · <a href="/admin/quotes/${esc(q.number)}.json" target="_blank">Raw data</a></p>
+      <div class="grid">
+        <div class="card"><h2>Customer</h2>${kv([['Name', c.name], ['Company', c.company || '-'], ['Email', c.email], ['Phone', c.phone || '-'], ['PO / reference', c.po || '-'],
+          ['Account', user ? `Registered (${user.email})` : 'Guest (no account)'],
+          ['Delivery', d.method === 'ship' ? `Ship: ${d.name || c.name}, ${d.street}, ${d.city} ${d.province} ${d.postal}` : 'Pickup'], ['Customer notes', c.notes || '-']])}</div>
+        <div class="card"><h2>Application</h2>${kv(describeApplication(q.application))}</div>
+      </div>
+      <div class="card"><h2>Items</h2><table><tr><th></th><th>Item</th><th class="r">Qty</th><th class="r">Unit</th><th class="r">Line</th></tr>${items}
+        <tr><td colspan="4" class="r"><b>Website estimate</b></td><td class="r"><b>${money(q.subtotal)}</b></td></tr></table></div>
+      <form class="card" method="post" action="/admin/quotes/${esc(q.number)}">
+        <h2>Update order</h2>
+        <div class="row">
+          <label>Status<select name="status">${statusOpts}</select></label>
+          <label>Your price, before tax (blank = website estimate ${money(q.subtotal)})<input name="subtotal" inputmode="decimal" value="${Number.isFinite(f.subtotal) ? f.subtotal.toFixed(2) : ''}"></label>
+          <label>Shipping<input name="shipping" inputmode="decimal" value="${Number.isFinite(f.shipping) ? f.shipping.toFixed(2) : ''}" placeholder="0.00"></label>
+          <label>Tax name<input name="taxLabel" value="${esc(t.taxLabel)}"></label>
+          <label>Tax rate %<input name="taxRate" inputmode="decimal" value="${(t.taxRate * 100).toFixed(2).replace(/\.?0+$/, '')}"></label>
+        </div>
+        <p class="mut" style="margin-top:0">Current totals: subtotal ${money(t.subtotal)}${t.shipping ? ` + shipping ${money(t.shipping)}` : ''} + ${esc(t.taxLabel)} ${money(t.tax)} = <b>${money(t.total)}</b>. Default tax is set from the ship-to province (pickup uses ${esc(cfg.homeProvince)}); confirm rates with the CRA.</p>
+        <div class="row">
+          <label>Carrier<input name="carrier" value="${esc(tr.carrier || '')}" placeholder="e.g. Canada Post"></label>
+          <label>Tracking number<input name="trackingNumber" value="${esc(tr.number || '')}"></label>
+        </div>
+        <label>Internal notes (never shown to the customer)<textarea name="adminNotes" rows="3">${esc(q.admin_notes || '')}</textarea></label>
+        <label>Message to the customer (included in the email)<textarea name="message" rows="2"></textarea></label>
+        <label class="chk"><input type="checkbox" name="notify" value="1"> Email the customer about this update (status, price and tracking)</label>
+        <div style="margin-top:10px"><button class="pri">Save</button></div>
+      </form>
+      <div class="card"><h2>Invoices</h2>
+        <table><tr><th>Invoice</th><th>Date</th><th class="r">Total</th><th>Status</th><th></th></tr>${invoices || '<tr><td colspan="5" class="mut">No invoices yet.</td></tr>'}</table>
+        <form method="post" action="/admin/quotes/${esc(q.number)}/invoice" style="margin-top:10px"><button class="ok">Create invoice from current totals (${money(t.total)})</button></form>
+      </div>
+      <div class="card"><h2>History</h2><table>${history}</table></div>`, req.query.msg));
+  });
+
+  r.post('/quotes/:number', async (req, res) => {
+    const q = getQuote(req, res); if (!q) return;
+    const b = req.body || {};
+    const status = KEYS.includes(b.status) ? b.status : q.status;
+    const rate = numOrNull(b.taxRate);
+    const final = { subtotal: numOrNull(b.subtotal), shipping: numOrNull(b.shipping), taxLabel: line(b.taxLabel, 40) || undefined, taxRate: rate == null ? undefined : Math.min(rate, 30) / 100 };
+    Object.keys(final).forEach((k) => (final[k] == null) && delete final[k]);
+    const tracking = { carrier: line(b.carrier, 60), number: line(b.trackingNumber, 80) };
+    db.updateQuoteAdmin(q.number, { final, tracking, adminNotes: text(b.adminNotes, 5000) });
+    const message = text(b.message, 2000);
+    let emailed = false, warn = '';
+    if (b.notify === '1') {
+      const updated = db.quoteByNumber(q.number);
+      updated.status = status;
+      try {
+        await mailer.sendStatusUpdate({ quote: updated, statusLabel: customerLabel(status), message, totals: orderTotals(updated, cfg.homeProvince), tracking });
+        emailed = true;
+      } catch (e) { warn = ` Email failed: ${e.message}`; console.error(`[admin ${q.number}] email failed:`, e.message); }
+    }
+    if (status !== q.status) db.setStatus(q.number, status, { note: message || `Status changed by admin`, byAdmin: true, emailed });
+    else if (emailed || message) db.addEvent(q.number, message || 'Update emailed to customer', { emailed });
+    back(res, `/admin/quotes/${q.number}`, warn ? `!Saved.${warn}` : `Saved.${emailed ? ' Customer emailed.' : ''}`);
+  });
+
+  // ---------------- invoices ----------------
+  r.post('/quotes/:number/invoice', (req, res) => {
+    const q = getQuote(req, res); if (!q) return;
+    const ev = engine.evaluate(q.items, cfg.limits);
+    const t = orderTotals(q, cfg.homeProvince);
+    const lines = ev.items.filter((it) => it.ok).map((it) => ({
+      description: `${engine.TYPE_NAMES[it.design.type]} ${it.L.W.toFixed(3)}" x ${it.L.H.toFixed(3)}", ${it.design.thick === 0.125 ? '1/8"' : '1/16"'}, ${engine.geo.comboLabel(it.design.combo)}: ${engine.activeLines(it.design).map((l) => l.text).join(' / ')}${it.design.ref ? ` (ref ${it.design.ref})` : ''}`,
+      qty: it.design.qty, unit: it.unit, amount: it.line
+    }));
+    const itemsTotal = Math.round(lines.reduce((s, l) => s + l.amount, 0) * 100) / 100;
+    const adj = Math.round((t.subtotal - itemsTotal) * 100) / 100;
+    if (Math.abs(adj) >= 0.005) lines.push({ description: adj < 0 ? 'Discount / price adjustment' : 'Price adjustment', qty: 1, unit: null, amount: adj });
+    const due = new Date(Date.now() + cfg.invoiceDueDays * 864e5).toISOString().slice(0, 10);
+    const number = db.createInvoice({ quoteNumber: q.number, lines, subtotal: t.subtotal, shipping: t.shipping, taxLabel: t.taxLabel, taxRate: t.taxRate, tax: t.tax, total: t.total, dueDate: due });
+    db.addEvent(q.number, `Invoice ${number} created (${money(t.total)})`);
+    back(res, `/admin/quotes/${q.number}`, `Invoice ${number} created. Check it, then email it to the customer.`);
+  });
+
+  const getInv = (req, res) => {
+    const inv = INV_RE.test(req.params.inv) ? db.invoiceByNumber(req.params.inv) : null;
+    if (!inv) { res.status(404).send(page('Not found', 'invoices', '<h1>Invoice not found</h1>')); return null; }
+    return inv;
+  };
+  r.get('/invoices/:inv.pdf', async (req, res) => {
+    const inv = getInv(req, res); if (!inv) return;
+    res.type('application/pdf').set('Content-Disposition', `inline; filename="${inv.number}.pdf"`).send(await buildInvoicePDF({ cfg, invoice: inv, quote: db.quoteByNumber(inv.quote_number) }));
+  });
+  r.post('/invoices/:inv/email', async (req, res) => {
+    const inv = getInv(req, res); if (!inv) return;
+    const q = db.quoteByNumber(inv.quote_number);
+    try {
+      await mailer.sendInvoice({ quote: q, invoice: inv, pdf: await buildInvoicePDF({ cfg, invoice: inv, quote: q }) });
+      db.markInvoiceEmailed(inv.number);
+      db.addEvent(q.number, `Invoice ${inv.number} emailed to ${q.customer.email}`, { emailed: true });
+      back(res, `/admin/quotes/${q.number}`, `Invoice ${inv.number} emailed to ${q.customer.email}.`);
+    } catch (e) {
+      back(res, `/admin/quotes/${q.number}`, `!Email failed: ${e.message}`);
+    }
+  });
+  r.post('/invoices/:inv/paid', (req, res) => {
+    const inv = getInv(req, res); if (!inv) return;
+    const paid = req.body.paid === '1';
+    db.setInvoicePaid(inv.number, paid);
+    db.addEvent(inv.quote_number, `Invoice ${inv.number} marked ${paid ? 'paid' : 'unpaid'}`);
+    back(res, req.get('referer') && req.get('referer').includes('/admin/invoices') ? '/admin/invoices' : `/admin/quotes/${inv.quote_number}`, `Invoice ${inv.number} marked ${paid ? 'paid' : 'unpaid'}.`);
+  });
+  r.post('/invoices/:inv/void', (req, res) => {
+    const inv = getInv(req, res); if (!inv) return;
+    db.setInvoiceVoid(inv.number);
+    db.addEvent(inv.quote_number, `Invoice ${inv.number} voided`);
+    back(res, `/admin/quotes/${inv.quote_number}`, `Invoice ${inv.number} voided.`);
+  });
+  r.get('/invoices', (req, res) => {
+    const all = db.listInvoices();
+    const rows = all.map((i) => `<tr><td><a href="/admin/invoices/${esc(i.number)}.pdf" target="_blank">${esc(i.number)}</a></td><td>${esc(i.created_at.slice(0, 10))}</td>
+      <td><a href="/admin/quotes/${esc(i.quote_number)}">${esc(i.quote_number)}</a></td><td>${esc(i.customer.name)}${i.customer.company ? ' (' + esc(i.customer.company) + ')' : ''}</td>
+      <td>${esc(i.due_date || '-')}</td><td class="r">${money(i.total)}</td><td>${pill(i.status)}</td>
+      <td>${i.status !== 'void' ? `<form class="inline" method="post" action="/admin/invoices/${esc(i.number)}/paid"><input type="hidden" name="paid" value="${i.status === 'paid' ? '0' : '1'}"><button>${i.status === 'paid' ? 'Mark unpaid' : 'Mark paid'}</button></form>` : ''}</td></tr>`).join('');
+    const owing = all.filter((i) => i.status === 'unpaid').reduce((s, i) => s + i.total, 0);
+    res.send(page('Invoices', 'invoices', `<div class="card"><h2>Invoices</h2><p>Outstanding: <b>${money(owing)}</b></p>
+      <table><tr><th>Invoice</th><th>Date</th><th>Order</th><th>Customer</th><th>Due</th><th class="r">Total</th><th>Status</th><th></th></tr>${rows || '<tr><td colspan="8" class="mut">No invoices yet. Create one from an order page.</td></tr>'}</table></div>`, req.query.msg));
+  });
+
+  r.get('/customers', (req, res) => {
+    const rows = db.listUsers().map((u) => `<tr><td>${esc(u.name || '-')}</td><td>${esc(u.company || '-')}</td><td><a href="/admin?q=${encodeURIComponent(u.email)}">${esc(u.email)}</a></td><td>${esc(u.created_at.slice(0, 10))}</td><td class="r">${u.quotes}</td></tr>`).join('');
+    res.send(page('Customers', 'customers', `<div class="card"><h2>Customer accounts</h2><table><tr><th>Name</th><th>Company</th><th>Email</th><th>Joined</th><th class="r">Quotes</th></tr>${rows || '<tr><td colspan="5" class="mut">No accounts yet.</td></tr>'}</table></div>`));
+  });
+
+  return r;
+}
+
+module.exports = { createAdminRouter, taxFor };

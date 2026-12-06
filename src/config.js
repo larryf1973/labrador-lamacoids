@@ -11,6 +11,11 @@ module.exports = {
   dataDir: path.resolve(env.DATA_DIR || path.join(__dirname, '..', 'data')),
   shopEmail: env.SHOP_EMAIL || '',
   mailFrom: env.MAIL_FROM || '',
+  homeProvince: (env.HOME_PROVINCE || 'NL').toUpperCase(),          // used for tax on pickup orders
+  businessAddress: env.BUSINESS_ADDRESS || '',        // shown on invoices; separate lines with |
+  gstNumber: env.GST_NUMBER || '',                    // GST/HST registration number for invoices (leave blank if not registered)
+  paymentTerms: env.PAYMENT_TERMS || 'Payment is due within 30 days of the invoice date.',
+  invoiceDueDays: parseInt(env.INVOICE_DUE_DAYS, 10) || 30,
   resendKey: env.RESEND_API_KEY || '',               // email over HTTPS (works on any host); takes priority over SMTP
   sendCustomerCopy: env.SEND_CUSTOMER_COPY !== 'false',
   smtp: {

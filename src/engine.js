@@ -40,8 +40,10 @@ function sanitizeDesign(raw, limits = DEFAULT_LIMITS) {
   d.thick = oneOf(Number(raw.thick), [0.0625, 0.125], 'thickness');
   // Mounting: none, screw holes, or tie-wrap slots (ring tags mount on the button itself).
   const legacyMount = Number(raw.holes) > 0 ? 'holes' : 'none';
-  d.mount = d.type === 'ring' ? 'none' : oneOf(raw.mount || legacyMount, ['none', 'holes', 'tie'], 'mounting');
-  d.holes = d.mount !== 'holes' ? 0 : d.type === 'valve' ? 1 : oneOf(Number(raw.holes), [2, 4], 'holes');
+  d.mount = d.type === 'ring' ? 'none' : oneOf(raw.mount || legacyMount, ['none', 'holes', 'rivets', 'tie'], 'mounting');
+  const roundHoles = d.mount === 'holes' || d.mount === 'rivets';
+  d.holes = !roundHoles ? 0 : d.type === 'valve' ? 1 : oneOf(Number(raw.holes), [2, 4], 'holes');
+  d.rivet = d.mount === 'rivets' ? oneOf(String(Number(raw.rivet || 0.125)), Object.keys(geo.RIVETS), 'rivet size') : '0.125';
   d.holeDia = num(raw.holeDia ?? 0.1875, 0.0625, 0.5, 'Hole diameter');
   d.inset = num(raw.inset ?? 0.25, 0.0625, 1, 'Hole inset');
   d.tieW = num(raw.tieW ?? 0.19, 0.07, 0.6, 'Tie-wrap width');

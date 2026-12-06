@@ -43,7 +43,7 @@ test('estimate, quote, email, approve, admin', async () => {
     r = await fetch(`${base}/approve/${token}`, { method: 'POST' }); assert.strictEqual(r.status, 200);
     r = await fetch(`${base}/admin`); assert.strictEqual(r.status, 401);
     const auth = { Authorization: 'Basic ' + Buffer.from('a:b').toString('base64') };
-    r = await fetch(`${base}/admin/quotes/${out.number}`, { headers: auth });
+    r = await fetch(`${base}/admin/quotes/${out.number}.json`, { headers: auth });
     const q = await r.json(); assert.strictEqual(q.status, 'approved'); assert.strictEqual(q.token, undefined);
     assert.deepStrictEqual(q.application.exposure, ['oil', 'washdown']);   // unknown values dropped
     const shop = fs.readFileSync(path.join(cfg.dataDir, 'outbox', mails.find((m) => m.includes('shop@example.com'))), 'utf8');

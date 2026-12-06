@@ -52,13 +52,16 @@ const DEFAULT = {
   sizeBy: 'plate', letterH: 0.25, w: 3, h: 1, combo: 'White / Black', bg: '#f5f5f2', fg: '#111111',
   pipeClass: PIPE_CLASSES[0][0], arrow: 'none',
   ringShape: 'round', button: 22, ringMM: 60, keyed: false, rTop: 'START', rBot: '',
-  thick: 0.0625, mount: 'holes', holes: 2, holeDia: 0.1875, inset: 0.25, tieW: 0.19, tieT: 0.05, adhesive: false, radius: 0,
+  thick: 0.0625, mount: 'holes', holes: 2, rivet: '0.125', holeDia: 0.1875, inset: 0.25, tieW: 0.19, tieT: 0.05, adhesive: false, radius: 0,
   shape: 'round', dia: 1.5, vTop: '', vBot: '', vPrefix: 'V-', vStart: 101, vEnd: 101, vDigits: 3, vNum: '',
   qty: 1, ref: ''
 };
 let state = clone(DEFAULT);
 let items = [];
 let editId = null;
+let currentJob = null;      // { id?, name, reference, notes, editable, quote? }
+let jobDirty = false;
+let me = null;              // signed-in customer, or null
 
 const $ = (id) => document.getElementById(id);
 function clone(o) { return JSON.parse(JSON.stringify(o)); }
@@ -69,6 +72,26 @@ function frac(x) {                       // inches → "2 1/2" style, nearest 1/
   if (!r) return String(whole);
   let n = r, d = 16; while (n % 2 === 0) { n /= 2; d /= 2; }
   return (whole ? whole + ' ' : '') + n + '/' + d;
+}
+/* ---- units: everything is stored in inches; only the display and inputs change ---- */
+let units = (() => { try { return localStorage.getItem('lam-units') === 'mm' ? 'mm' : 'in'; } catch (e) { return 'in'; } })();
+const UF = () => (units === 'mm' ? 25.4 : 1);
+const trimNum = (n, dp) => String(+n.toFixed(dp));
+function fmtLen(x) { return units === 'mm' ? `${(x * 25.4).toFixed(1)} mm` : `${frac(x)}"`; }
+function fmtSize(W, H) { return units === 'mm' ? `${(W * 25.4).toFixed(1)} × ${(H * 25.4).toFixed(1)} mm` : `${frac(W)}" × ${frac(H)}"`; }
+function applyUnits() {
+  try { localStorage.setItem('lam-units', units); } catch (e) { /* ignore */ }
+  $('unitsMM').checked = units === 'mm';
+  $('uIn').classList.toggle('on', units === 'in'); $('uMM').classList.toggle('on', units === 'mm');
+  document.querySelectorAll('.u').forEach((el) => { el.textContent = units === 'mm' ? 'mm' : 'in'; });
+  document.querySelectorAll('input[data-len]').forEach((el) => {
+    if (!el.dataset.minIn) { el.dataset.minIn = el.min; el.dataset.maxIn = el.max; el.dataset.stepIn = el.step; }
+    const f = UF();
+    el.min = trimNum(el.dataset.minIn * f, 2); el.max = trimNum(el.dataset.maxIn * f, 2);
+    el.step = units === 'mm' ? (el.dataset.stepMm || '0.5') : el.dataset.stepIn;
+  });
+  $('letterList').innerHTML = [0.125, 0.1875, 0.25, 0.375, 0.5, 0.75, 1].map((v) => `<option value="${units === 'mm' ? trimNum(v * 25.4, 1) : v}">`).join('');
+  syncForm(); render(); renderList(true);
 }
 function uid() { return Math.random().toString(36).slice(2, 10); }
 
@@ -116,7 +139,7 @@ function schedulePreviewEstimate(d) {
     try { const r = await apiPost('/estimate', { items: [d] }); const x = r.items[0]; previewUnit = x.ok ? x.unit : NaN; if (x.ok) area = x.areaSqIn; }
     catch (e) { previewUnit = NaN; }
     $('stUnit').textContent = money(previewUnit);
-    $('stArea').textContent = Number.isFinite(area) ? area.toFixed(2) + ' sq in' : '\u2014';
+    $('stArea').textContent = Number.isFinite(area) ? area.toFixed(2) + ' sq in' + (units === 'mm' ? ` (${Math.round(area * 645.16).toLocaleString('en-CA')} mm²)` : '') : '\u2014';
   }, 300);
 }
 function lineTotal(it) { return est[it.id] ? est[it.id].line : 0; }
@@ -128,7 +151,10 @@ function unitAfterBreak(it) { return est[it.id] ? est[it.id].unit : NaN; }
 function buildSelects() {
   const fontOpts = Object.keys(FONTS).map((k) => `<option>${esc(k)}</option>`).join('');
   $('font').innerHTML = fontOpts; $('font2').innerHTML = fontOpts; $('font3').innerHTML = fontOpts;
-  $('combo').innerHTML = COMBOS.map((c) => `<option>${esc(c[0])}</option>`).join('');
+  $('swatches').innerHTML = COMBOS.map(([name, bg, fg]) => `<button type="button" class="swatch" role="radio" aria-checked="false" data-combo="${esc(name)}" title="${esc(G.comboLabel(name))}">
+      <span class="chip" style="background:${bg};color:${fg}">ABC</span><span class="nm">${esc(G.comboLabel(name))}</span></button>`).join('');
+  $('swatches').querySelectorAll('.swatch').forEach((b) => b.addEventListener('click', () => { setCombo(b.dataset.combo); syncForm(); render(); }));
+  $('rivetSel').innerHTML = Object.entries(G.RIVETS).map(([k, r]) => `<option value="${k}">${esc(r.label)}</option>`).join('');
   const pre = G.RING_PRESETS.map((t) => `<option>${esc(t)}</option>`).join('');
   $('presetTop').innerHTML = '<option value="">Quick pick…</option>' + pre;
   $('presetBot').innerHTML = '<option value="">Quick pick…</option><option value="-">(none)</option>' + pre;
@@ -165,8 +191,10 @@ function syncForm() {
     if (el.dataset.k === 'keyed') el.value = v ? 'keyed' : 'plain';
     else if (el.type === 'radio') el.checked = el.value === String(v);
     else if (el.type === 'checkbox') el.checked = !!v;
+    else if (el.dataset.len !== undefined) el.value = trimNum(v * UF(), units === 'mm' ? 2 : 4);
     else el.value = v;
   });
+  document.querySelectorAll('.swatch').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.combo === state.combo)));
   renderLineRows();
   syncVisibility();
 }
@@ -178,14 +206,16 @@ function syncVisibility() {
   $('rowRingRound').classList.toggle('hide', !ring || state.ringShape !== 'round');
   $('rowRingRect').classList.toggle('hide', !ring || state.ringShape !== 'rect');
   $('lblMount').classList.toggle('hide', ring);
-  $('rowHole').classList.toggle('hide', ring || state.mount !== 'holes');
+  $('rowHole').classList.toggle('hide', ring || (state.mount !== 'holes' && state.mount !== 'rivets'));
+  $('lblHoleDia').classList.toggle('hide', state.mount !== 'holes');
+  $('lblRivet').classList.toggle('hide', state.mount !== 'rivets');
   $('lblHoleCount').classList.toggle('hide', state.type === 'valve');
   $('rowTie').classList.toggle('hide', ring || state.mount !== 'tie');
   if (state.mount === 'tie') {
     const sl = G.tieSlot(state), mm = (x) => (x * 25.4).toFixed(1);
     const k = G.TIE_PRESETS.findIndex((t) => Math.abs(t[1] - state.tieW) < 1e-6 && Math.abs(t[2] - state.tieT) < 1e-6);
     $('tiePreset').value = k >= 0 ? String(k) : 'custom';
-    $('tieNote').textContent = `Slots cut ${sl.len.toFixed(3)}" × ${sl.wid.toFixed(3)}" (${mm(sl.len)} × ${mm(sl.wid)} mm). ` +
+    $('tieNote').textContent = `Slots cut ${units === 'mm' ? `${mm(sl.len)} × ${mm(sl.wid)} mm` : `${sl.len.toFixed(3)}" × ${sl.wid.toFixed(3)}"`}. ` +
       (state.type === 'valve' ? 'One slot at the top of the tag.' : 'Two slots at each end; the tie passes behind the tag and over the bridge between them.');
   }
   $('lblCorners').classList.toggle('hide', state.type === 'valve' || (ring && state.ringShape === 'round'));
@@ -217,14 +247,14 @@ function bindControls() {
       const k = el.dataset.k; let v;
       if (el.type === 'checkbox') v = el.checked;
       else if (k === 'keyed') v = el.value === 'keyed';
-      else if (el.dataset.num !== undefined) { v = parseFloat(el.value); if (Number.isNaN(v)) return; }
+      else if (el.dataset.num !== undefined) { v = parseFloat(el.value); if (Number.isNaN(v)) return; if (el.dataset.len !== undefined) v /= UF(); }
       else v = el.value;
       state[k] = v;
       if (k === 'font') { $('font').value = v; $('font2').value = v; $('font3').value = v; ensureFont(); }
       if (k === 'combo') { setCombo(v); syncForm(); }
       if (k === 'pipeClass') { const c = PIPE_CLASSES.find((x) => x[0] === v); if (c && c[1]) setCombo(c[1]); syncForm(); }
       if ((k === 'type' || k === 'ringShape' || k === 'button') && fixRingSize()) syncForm();
-      if (k === 'w' || k === 'h') document.querySelectorAll(`[data-k="${k}"]`).forEach((o) => { if (o !== el) o.value = v; });
+      if (k === 'w' || k === 'h') document.querySelectorAll(`[data-k="${k}"]`).forEach((o) => { if (o !== el) o.value = el.value; });
       if (k === 'vStart' && state.vEnd < v) { state.vEnd = v; syncForm(); }
       if (['type', 'sizeBy', 'holes', 'ringShape', 'mount', 'tieW', 'tieT', 'vPrefix', 'vStart', 'vEnd', 'vDigits'].includes(k)) syncVisibility();
       render();
@@ -274,8 +304,8 @@ function render() {
   const el = stage.firstElementChild, z = $('zoom').value;
   if (z === 'fit') { el.style.width = '100%'; el.style.maxWidth = Math.max(120, Math.min(900, L.W * 96 * 3)) + 'px'; el.style.height = 'auto'; }
   else { el.style.width = (L.W * 96 * parseFloat(z)) + 'px'; el.style.height = (L.H * 96 * parseFloat(z)) + 'px'; el.style.maxWidth = 'none'; }
-  $('stSize').textContent = `${frac(L.W)}" × ${frac(L.H)}"`;
-  $('stLetter').textContent = `${frac(L.C)}" (${(L.C * 25.4).toFixed(1)} mm)`;
+  $('stSize').textContent = fmtSize(L.W, L.H);
+  $('stLetter').textContent = units === 'mm' ? fmtLen(L.C) : `${frac(L.C)}" (${(L.C * 25.4).toFixed(1)} mm)`;
   $('stUnit').textContent = '\u2026'; $('stArea').textContent = '\u2026'; schedulePreviewEstimate(d);
   $('warn').textContent = designWarning(d, L);
 }
@@ -316,10 +346,12 @@ function addItems() {
 function describe(d) {
   const L = layout(d);
   const txt = activeLines(d).map((l) => l.text).join(' / ');
-  const col = d.combo;
+  const col = G.comboLabel(d.combo);
   const kind = d.type === 'valve' ? 'Valve tag (' + d.shape + ')' : d.type === 'ring' ? `Ring tag (${d.ringShape === 'round' ? d.ringMM + ' mm round' : 'rectangular'}, ${d.button} mm ${d.keyed ? 'keyed' : 'plain'} hole)` : KIND[d.type];
-  const mount = d.type === 'ring' ? '' : d.mount === 'tie' ? `tie-wrap slots (${d.tieW} in tie)` : d.mount === 'holes' ? (d.type === 'valve' ? '1 hole' : d.holes + ' holes') : 'no holes';
-  return { L, txt, col, kind, mount, size: `${frac(L.W)}" × ${frac(L.H)}"`, thick: d.thick === 0.0625 ? '1/16"' : '1/8"' };
+  const n = d.type === 'valve' ? 1 : d.holes;
+  const mount = d.type === 'ring' ? '' : d.mount === 'tie' ? `tie-wrap slots (${fmtLen(d.tieW)} tie)` : d.mount === 'holes' ? `${n} screw hole${n > 1 ? 's' : ''}`
+    : d.mount === 'rivets' ? `${n} rivet hole${n > 1 ? 's' : ''} (${(G.RIVETS[d.rivet] || {}).label || ''})` : 'no holes';
+  return { L, txt, col, kind, mount, size: fmtSize(L.W, L.H), thick: d.thick === 0.0625 ? '1/16"' : '1/8"' };
 }
 function renderList(skipFetch) {
   const has = items.length > 0;
@@ -354,7 +386,14 @@ function renderList(skipFetch) {
     syncForm(); render(); window.scrollTo({ top: 0, behavior: 'smooth' });
   }));
 }
-function saveItems() { try { localStorage.setItem(CONFIG.storageKey, JSON.stringify(items)); } catch (e) { /* storage unavailable */ } }
+function saveItems(clean) {
+  if (!clean) jobDirty = true;
+  try { localStorage.setItem(CONFIG.storageKey, JSON.stringify(items)); localStorage.setItem(CONFIG.storageKey + '-job', JSON.stringify(currentJob ? { id: currentJob.id, name: currentJob.name, reference: currentJob.reference, notes: currentJob.notes, editable: currentJob.editable, dirty: jobDirty } : null)); } catch (e) { /* storage unavailable */ }
+  if (typeof updateJobBar === 'function') updateJobBar();
+}
+function loadJobLocal() {
+  try { const j = JSON.parse(localStorage.getItem(CONFIG.storageKey + '-job') || 'null'); if (j && j.name) { currentJob = j; jobDirty = !!j.dirty; } } catch (e) { /* ignore */ }
+}
 function loadItems() {
   try { const s = localStorage.getItem(CONFIG.storageKey); if (s) items = JSON.parse(s).filter((x) => x && x.d).map((x) => ({ id: x.id || uid(), d: Object.assign(clone(DEFAULT), x.d) })); } catch (e) { items = []; }
 }
@@ -440,6 +479,8 @@ function buildPayload() {
       exposure: [...document.querySelectorAll('#aExposure input:checked')].map((x) => x.value)
     },
     items: items.map((it) => it.d),
+    jobId: currentJob && currentJob.id && currentJob.editable ? currentJob.id : undefined,
+    jobName: currentJob ? currentJob.name : undefined,
     consent: $('cConsent').checked,
     website: $('hpWebsite').value
   };
@@ -471,8 +512,11 @@ async function submitQuote(e) {
     try { out = await res.json(); } catch (e) { /* non-JSON error */ }
     if (!res.ok) throw new Error(out.error || 'Server returned ' + res.status);
     msg.className = 'msg ok';
-    msg.textContent = `Quote ${out.number} received. ` + (out.emailed ? 'Your proof sheet has been emailed to you.' : 'We will email your proof sheet shortly.');
-    items = []; saveItems(); renderList();
+    msg.textContent = `Quote ${out.number} received. ` + (out.emailed ? 'Your proof sheet has been emailed to you.' : 'We will email your proof sheet shortly.') +
+      (out.jobId ? ' It is saved in your account under Open job.' : ' Create an account next time to track your orders.');
+    if (out.jobId) { try { const r = await api('GET', `/jobs/${out.jobId}`); setCurrentJob(r.job); } catch (e) { /* ignore */ } }
+    else { items = []; currentJob = null; saveItems(true); }
+    jobDirty = false; saveItems(true); renderList();
   } catch (ex) {
     msg.className = 'msg err'; msg.textContent = ex.message + ' Your list is saved; please correct it or try again.';
   } finally { btn.disabled = false; btn.textContent = 'Submit quote request'; }
@@ -482,13 +526,14 @@ async function submitQuote(e) {
    INIT
    =================================================================== */
 function init() {
-  buildSelects(); bindControls(); loadItems(); loadConfig();
-  syncForm(); renderList(); render(); ensureFont();
+  buildSelects(); bindControls(); loadItems(); loadJobLocal(); loadConfig(); initAccount();
+  applyUnits(); renderList(); ensureFont();
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { render(); renderList(); });
   $('btnAdd').addEventListener('click', addItems);
   $('btnCancelEdit').addEventListener('click', () => { editId = null; state = clone(DEFAULT); syncForm(); render(); });
   $('btnReset').addEventListener('click', () => { editId = null; state = clone(DEFAULT); syncForm(); render(); $('warn').textContent = ''; });
   $('btnClear').addEventListener('click', () => { if (items.length && confirm('Remove all items from the list?')) { items = []; saveItems(); renderList(); } });
+  $('unitsMM').addEventListener('change', () => { units = $('unitsMM').checked ? 'mm' : 'in'; applyUnits(); });
   $('btnProof').addEventListener('click', proofSheet);
   $('btnExport').addEventListener('click', exportCSV);
   $('btnTemplate').addEventListener('click', () => download('lamacoid-template.csv', CSV_HEAD.join(',') + '\r\n"MAIN PANEL|480V",3,1,1,"White / Black",0.0625,2,"MCC-01"', 'text/csv'));

@@ -10,7 +10,10 @@ Website at **labrador-lamacoids.biglandventures.ca**. Customers design lamacoid 
   - pipe tags, with flow arrows
   - valve tags: round, square or octagon, numbered as a series from a start number to an end number
   - ring tags for 22 mm and 30 mm push-buttons and pilot lights. Round ring tags come in 60 mm or 90 mm with curved text; rectangular ones have straight text. The button hole can be plain or keyed, and there are quick-pick legends (START, STOP, RESET, …).
-- **Mounting:** screw holes, tie-wrap slots (the customer enters the tie width and thickness, and slot clearance is added automatically), or none.
+- **Mounting:** screw holes, rivet holes (3/32" to 3/16" rivets, drilled to the usual clearance sizes), tie-wrap slots (the customer enters the tie width and thickness, and slot clearance is added automatically), or none.
+- **Colour swatches:** customers click a sample showing the letter colour on the face colour (Black on White, White on Black, Black on Yellow, and so on).
+- **Inches or millimetres:** a switch at the top shows every size and input in the customer's choice of unit. Prices stay per square inch.
+- **Customer accounts:** one account per email address, with a password and a "Forgot password" email link. The **New job / Open job / Edit job / Job details / Save job** buttons save tag lists, reopen them, and show pending and past orders with their status, price, tracking, proof and invoices. **Reorder** copies a past job. A submitted job keeps its tags exactly as quoted; changes go into a copy.
 - **Materials:** 1/16" and 1/8" two-ply laminate in six colour pairs: White/Black, Black/White, Red/White, Yellow/Black, Blue/White and Green/White. No bevelled edges.
 - **Live price** as the customer designs. Pricing runs on the server only (`src/pricing.json`):
   - engraved laminate: $1.40 per sq in for 1/16", $1.90 per sq in for 1/8"
@@ -23,7 +26,11 @@ Website at **labrador-lamacoids.biglandventures.ca**. Customers design lamacoid 
   - a PDF proof sheet is built: a cover page with customer details, application answers and an order summary, then one section per tag type with each tag drawn at actual size and its full specifications
   - **you** receive an email with the details, the PDF and the quote data (JSON)
   - the **customer** receives the PDF and an "approve artwork" link (turn this off with `SEND_CUSTOMER_COPY=false`)
-- **Admin page:** `/admin` (password protected) lists quotes and downloads proofs.
+- **Back office at `/admin`** (ADMIN_USER / ADMIN_PASS):
+  - quotes and orders, with filters by status and a search box
+  - each order page shows the customer, application answers and tags (with drawings), and lets you set your price, shipping, tax, status (New → Reviewing → Quoted → Approved → In production → Shipped → Completed, or Cancelled), carrier and tracking number, internal notes, and an optional email to the customer
+  - **Invoices:** create one from an order's totals (numbered `INV-2026-0001`), view the PDF, email it to the customer, mark it paid or void it. The invoice list shows the amount outstanding.
+  - **Customers:** registered accounts and their quote counts.
 
 ## Changing things
 | To change | Edit | Then |
@@ -36,6 +43,17 @@ Website at **labrador-lamacoids.biglandventures.ca**. Customers design lamacoid 
 | Fonts used for proofs | add TTF files to `fonts/` (see fonts/README.md) | commit and push |
 
 All layout and drawing code is in **one file, `public/geometry.js`**. The browser preview and the server (pricing and PDF) both use it, so they can't drift apart. `src/engine.js` holds the input checks and pricing, and `public/app.js` holds the page controls.
+
+## Settings for invoices (Render → Environment)
+| Key | Example | Notes |
+|---|---|---|
+| `BUSINESS_ADDRESS` | `Big Land Ventures \| Churchill Falls, NL A0R 1A0` | shown on invoices; use `\|` between lines |
+| `GST_NUMBER` | `123456789 RT0001` | leave blank if you are not GST/HST registered |
+| `PAYMENT_TERMS` | `Due within 30 days. E-transfer to …` | printed on invoices and in the invoice email |
+| `HOME_PROVINCE` | `NL` | sets the tax on pickup orders |
+| `INVOICE_DUE_DAYS` | `30` | |
+
+Tax defaults to GST/HST by ship-to province (NL 15%, NS 14%, ON 13%, NB/PE 15%, other provinces 5% GST). You can change the rate on each order. PST/QST are not handled. Confirm current rates and whether you need to register with the CRA.
 
 ## Run on your own computer (optional)
 Needs Node.js 22.13 or newer.

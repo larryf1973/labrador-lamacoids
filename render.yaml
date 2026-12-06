@@ -31,6 +31,8 @@ services:
         value: Local pickup can be arranged. We will confirm details with your quote.
       - key: SEND_CUSTOMER_COPY
         value: "true"
+      - key: HOME_PROVINCE
+        value: NL
       - key: SHOP_EMAIL
         value: larry.flemming@gmail.com
       - key: MAIL_FROM

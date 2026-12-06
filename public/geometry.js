@@ -54,6 +54,23 @@
   const TIE_EDGE = 0.125;           // plate edge to slot
   const TIE_BRIDGE = 0.15;          // material between the two slots at each end
 
+  /* Blind rivets: nominal diameter (in) -> drilled hole (in), using the usual clearance drill sizes. */
+  const RIVETS = {
+    '0.09375': { label: '3/32" (2.4 mm)', hole: 0.096 },   // #41 drill
+    '0.125': { label: '1/8" (3.2 mm)', hole: 0.1285 },     // #30 drill
+    '0.15625': { label: '5/32" (4.0 mm)', hole: 0.159 },   // #21 drill
+    '0.1875': { label: '3/16" (4.8 mm)', hole: 0.191 }     // #11 drill
+  };
+  /** Hole diameter for screw or rivet mounting; 0 when the tag has no round mounting holes. */
+  function holeDiaOf(d) {
+    if (d.mount === 'rivets') return (RIVETS[String(d.rivet)] || RIVETS['0.125']).hole;
+    if (d.mount === 'holes') return d.holeDia;
+    return 0;
+  }
+  const hasHoles = (d) => (d.mount === 'holes' || d.mount === 'rivets') && d.holes > 0;
+  /** Customer-facing colour name: letter colour on face colour, e.g. "Black on White". */
+  function comboLabel(key) { const [face, letters] = String(key).split(' / '); return letters ? `${letters} on ${face}` : String(key); }
+
   const TYPE_NAMES = { nameplate: 'Panel tag / nameplate', pipe: 'Pipe tag', valve: 'Valve tag', ring: 'Ring tag (push-button / light)' };
 
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -138,9 +155,9 @@
     const kH = ls.reduce((s, l) => s + l.scale, 0) + (n - 1) * GAP;
     const kW = Math.max(...ls.map((l) => l.scale * m.width(l.text))) / m.cap;
     const isValve = d.type === 'valve';
-    const tie = d.mount === 'tie', screws = d.mount === 'holes' && d.holes > 0;
+    const tie = d.mount === 'tie', screws = hasHoles(d), hd = holeDiaOf(d);
     const slot = tie ? tieSlot(d) : null;
-    const holeX = isValve ? 0 : screws ? d.inset + d.holeDia / 2 + 0.06 : tie ? TIE_EDGE + slot.len + 0.06 : 0;
+    const holeX = isValve ? 0 : screws ? d.inset + hd / 2 + 0.06 : tie ? TIE_EDGE + slot.len + 0.06 : 0;
     const arrow = d.type === 'pipe' ? d.arrow : 'none';
     const hasL = arrow === 'left' || arrow === 'both', hasR = arrow === 'right' || arrow === 'both';
     let W, H, C, mx, my, arrowLen = 0, resL, resR, top, availW, availH;
@@ -148,7 +165,7 @@
     if (isValve) {
       W = H = d.dia;
       const k = { round: 0.62, octagon: 0.7, square: 0.86 }[d.shape] || 0.7;
-      const holeZone = screws ? d.inset + d.holeDia / 2 + 0.05 : tie ? TIE_EDGE + slot.wid + 0.06 : 0;
+      const holeZone = screws ? d.inset + hd / 2 + 0.05 : tie ? TIE_EDGE + slot.wid + 0.06 : 0;
       availW = k * W;
       top = Math.max(holeZone, (H - k * H) / 2);
       availH = H - (H - k * H) / 2 - top;
@@ -195,8 +212,9 @@
       const b = RING_BUTTONS[d.button], need = b.hole / MM + (d.keyed ? 2 * b.keyD / MM : 0);
       if (d.w < need + 0.25 || d.h < need + 0.5) return 'Tag is too small for this button size.';
     }
-    if (d.type !== 'ring' && d.type !== 'valve' && d.mount === 'holes' && d.holes > 0 &&
-      (d.inset * 2 + d.holeDia > L.W || (d.holes === 4 && d.inset * 2 + d.holeDia > L.H))) return 'Screw holes do not fit this tag size.';
+    const hd = holeDiaOf(d);
+    if (d.type !== 'ring' && d.type !== 'valve' && hasHoles(d) &&
+      (d.inset * 2 + hd > L.W || (d.holes === 4 && d.inset * 2 + hd > L.H))) return `${d.mount === 'rivets' ? 'Rivet' : 'Screw'} holes do not fit this tag size.`;
     if (d.mount === 'tie') {
       const s = tieSlot(d);
       if (d.type === 'valve' && s.len > 0.7 * L.W) return 'Tie-wrap slot is too wide for this valve tag. Use a larger tag or a narrower tie.';
@@ -235,11 +253,12 @@
     }
     const cut = 'fill="#dfe3e8" stroke="rgba(0,0,0,.5)" stroke-width="0.01"';
     let holes = '';
-    if (d.type !== 'ring' && d.mount === 'holes' && d.holes > 0) {
+    if (d.type !== 'ring' && hasHoles(d)) {
+      const hd = holeDiaOf(d);
       const hc = d.type === 'valve' ? [[W / 2, d.inset]]
         : d.holes === 2 ? [[d.inset, H / 2], [W - d.inset, H / 2]]
           : [[d.inset, d.inset], [W - d.inset, d.inset], [d.inset, H - d.inset], [W - d.inset, H - d.inset]];
-      holes = hc.map(([cx, cy]) => `<circle cx="${f4(cx)}" cy="${f4(cy)}" r="${f4(d.holeDia / 2)}" ${cut}/>`).join('');
+      holes = hc.map(([cx, cy]) => `<circle cx="${f4(cx)}" cy="${f4(cy)}" r="${f4(hd / 2)}" ${cut}/>`).join('');
     }
     if (d.type !== 'ring' && d.mount === 'tie') {
       holes += tieSlots(d, W, H).map((s) => `<rect x="${f4(s.x)}" y="${f4(s.y)}" width="${f4(s.w)}" height="${f4(s.h)}" rx="${f4(s.h / 2)}" ${cut}/>`).join('');
@@ -269,5 +288,5 @@
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${f4(W)} ${f4(H)}" width="${wa}" height="${ha}">${defs ? '<defs>' + defs + '</defs>' : ''}${shape}${txt}${arr}${holes}</svg>`;
   }
 
-  return { MM, COMBOS, RING_BUTTONS, RING_ROUND_MM, RING_PRESETS, TIE_PRESETS, TYPE_NAMES, esc, activeLines, tieSlot, tieSlots, layout, fitProblem, plateSVG };
+  return { MM, COMBOS, RIVETS, holeDiaOf, comboLabel, RING_BUTTONS, RING_ROUND_MM, RING_PRESETS, TIE_PRESETS, TYPE_NAMES, esc, activeLines, tieSlot, tieSlots, layout, fitProblem, plateSVG };
 });

@@ -10,6 +10,9 @@ const engine = require('./engine');
 const { openDb } = require('./db');
 const { buildProofPDF } = require('./proof');
 const { createMailer } = require('./mailer');
+const { createAuth, hashPassword } = require('./auth');
+const { createAccountRouter } = require('./accounts');
+const { createAdminRouter } = require('./admin');
 const { esc } = engine;
 
 const NUMBER_RE = /^Q\d{8}-\d{4,}$/;
@@ -119,6 +122,9 @@ function createApp(cfg = baseConfig) {
     });
   }
   app.use(express.json({ limit: '1mb' }));
+  const auth = createAuth(db, cfg);
+  app.use(auth.loadUser);
+  db.purgeSessions();
 
   const estimateLimiter = rateLimit({ windowMs: 60 * 1000, limit: 120, standardHeaders: true, legacyHeaders: false });
   const quoteLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: cfg.quoteRateLimitPerHour, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many quote requests. Please try again later.' } });
@@ -154,7 +160,17 @@ function createApp(cfg = baseConfig) {
     const bad = ev.items.findIndex((i) => !i.ok);
     if (bad >= 0) return res.status(422).json({ error: `Item ${bad + 1}: ${ev.items[bad].error}` });
 
-    const rec = db.create({ customer: parsed.customer, delivery: parsed.delivery, application: app2.application, items: ev.items.map((i) => i.design), subtotal: ev.subtotal, ip: req.ip });
+    // Signed-in customers: the quote is filed under their account and saved as a job they can reopen.
+    let jobId = null;
+    if (req.user) {
+      const items = ev.items.map((i) => i.design);
+      const wanted = parseInt(b.jobId, 10);
+      const existing = Number.isFinite(wanted) ? db.jobById(wanted, req.user.id) : null;
+      if (existing && !existing.quote_number) { db.updateJob(existing.id, req.user.id, { ...existing, items }); jobId = existing.id; }
+      else jobId = db.createJob(req.user.id, { name: line(b.jobName, 100) || `Quote request ${new Date().toISOString().slice(0, 10)}`, reference: parsed.customer.po, items }).id;
+    }
+    const rec = db.create({ customer: parsed.customer, delivery: parsed.delivery, application: app2.application, items: ev.items.map((i) => i.design), subtotal: ev.subtotal, ip: req.ip, userId: req.user ? req.user.id : null, jobId });
+    if (jobId) db.linkJobQuote(jobId, rec.number);
     const quote = db.byNumber(rec.number);
     let emailed = false;
     try {
@@ -162,11 +178,11 @@ function createApp(cfg = baseConfig) {
       fs.writeFileSync(path.join(proofDir, `${quote.number}.pdf`), pdf);
       const r = await mailer.sendQuoteEmails({ quote, token: rec.token, pdf, evaluated: ev, appRows: describeApplication(quote.application) });
       emailed = r.customer;
-      db.setStatus(quote.number, 'proof_sent');
+      db.addEvent(quote.number, `Proof sheet emailed${r.customer ? ' to customer' : ''}${r.shop ? ' and shop' : ''}`, { byAdmin: false, emailed: r.customer });
     } catch (e) {
       console.error(`[quote ${quote.number}] proof/email failed:`, e.message);   // the quote is already saved
     }
-    res.status(201).json({ ok: true, number: quote.number, emailed, subtotal: ev.subtotal });
+    res.status(201).json({ ok: true, number: quote.number, emailed, subtotal: ev.subtotal, jobId });
   });
 
   // ---- Customer proof approval (GET shows a confirm form; POST records it, so link prefetchers cannot approve) ----
@@ -175,45 +191,41 @@ function createApp(cfg = baseConfig) {
     if (!q) return res.status(404).send(page('Not found', '<h2>Link not found</h2>'));
     if (q.status === 'approved') return res.send(page('Approved', `<h2>Artwork already approved</h2><p>Quote ${esc(q.number)}.</p>`));
     res.send(page('Approve artwork', `<h2>Approve artwork for quote ${esc(q.number)}</h2>
-      <p>Please confirm you have checked the attached proof (spelling, sizes, colours, mounting). Price and final quote are confirmed separately.</p>
-      <form method="post"><button>I approve this artwork</button></form>`));
+      <p>Please confirm you have checked the proof sheet (spelling, sizes, colours, mounting)${q.status === 'quoted' ? ' and the quoted price' : ''}. ${q.status === 'quoted' ? '' : 'The final price is confirmed separately.'}</p>
+      <form method="post"><button>${q.status === 'quoted' ? 'I approve this quote and artwork' : 'I approve this artwork'}</button></form>`));
   });
   app.post('/approve/:token', express.urlencoded({ extended: false }), async (req, res) => {
     const q = TOKEN_RE.test(req.params.token) ? db.byToken(req.params.token) : null;
     if (!q) return res.status(404).send(page('Not found', '<h2>Link not found</h2>'));
     if (q.status !== 'approved') {
-      db.setStatus(q.number, 'approved');
+      db.setStatus(q.number, 'approved', { note: 'Customer approved the quote and artwork' });
       try { await mailer.sendApprovalNotice({ quote: q }); } catch (e) { console.error(`[quote ${q.number}] approval notice failed:`, e.message); }
     }
     res.send(page('Approved', `<h2>Thank you</h2><p>Artwork approved for quote ${esc(q.number)}. We will be in touch to confirm the final quote.</p>`));
   });
 
-  // ---- Admin (HTTP basic auth; disabled unless ADMIN_USER and ADMIN_PASS are set) ----------------
-  const sha = (s) => crypto.createHash('sha256').update(String(s)).digest();
-  function admin(req, res, next) {
-    if (!cfg.admin.user || !cfg.admin.pass) return res.status(503).send('Admin disabled: set ADMIN_USER and ADMIN_PASS.');
-    const [u, p] = Buffer.from((req.headers.authorization || '').replace(/^Basic /, ''), 'base64').toString().split(/:(.*)/s);
-    const ok = crypto.timingSafeEqual(sha(u || ''), sha(cfg.admin.user)) & crypto.timingSafeEqual(sha(p || ''), sha(cfg.admin.pass));
-    if (!ok) { res.set('WWW-Authenticate', 'Basic realm="admin"'); return res.status(401).send('Authentication required'); }
-    next();
-  }
-  app.get('/admin', admin, (req, res) => {
-    const rows = db.list().map((q) => `<tr><td><a href="/admin/quotes/${esc(q.number)}">${esc(q.number)}</a></td><td>${esc(q.created_at.slice(0, 10))}</td><td>${esc(q.customer.name)}${q.customer.company ? ' (' + esc(q.customer.company) + ')' : ''}</td><td>${esc(q.status)}</td><td>$${q.subtotal.toFixed(2)}</td><td><a href="/admin/quotes/${esc(q.number)}/proof.pdf">PDF</a></td></tr>`).join('');
-    res.send(page('Quotes', `<h2>Quotes</h2><table><tr><th>No.</th><th>Date</th><th>Customer</th><th>Status</th><th>Est.</th><th></th></tr>${rows}</table>`));
+  // ---- Customer accounts and jobs -----------------------------------------------------------------
+  app.use('/api', createAccountRouter({ db, cfg, auth, mailer, describeApplication }));
+
+  // ---- Password reset pages (linked from the reset email) ------------------------------------------
+  app.get('/reset/:token', (req, res) => {
+    const u = auth.userByResetToken(req.params.token);
+    if (!u) return res.status(404).send(page('Link expired', '<h2>This reset link has expired or was already used</h2><p><a href="/">Back to the site</a> and use "Forgot password" again.</p>'));
+    res.send(page('Set a new password', `<h2>Set a new password</h2><p>For ${esc(u.email)}</p>
+      <form method="post"><p><input type="password" name="password" minlength="8" required placeholder="New password (8+ characters)" style="font:inherit;padding:8px;width:100%"></p><button>Save password</button></form>`));
   });
-  app.get('/admin/quotes/:number', admin, (req, res) => {
-    const q = NUMBER_RE.test(req.params.number) ? db.byNumber(req.params.number) : null;
-    if (!q) return res.sendStatus(404);
-    const { token, ...safe } = q;
-    res.json(safe);
+  app.post('/reset/:token', express.urlencoded({ extended: false }), (req, res) => {
+    const u = auth.userByResetToken(req.params.token);
+    if (!u) return res.status(404).send(page('Link expired', '<h2>This reset link has expired or was already used</h2>'));
+    const pw = String((req.body && req.body.password) || '');
+    if (pw.length < 8 || pw.length > 200) return res.status(400).send(page('Try again', '<h2>Use a password of at least 8 characters</h2><p><a href="">Go back</a></p>'));
+    db.setPassword(u.id, hashPassword(pw));
+    db.deleteUserSessions(u.id);
+    res.send(page('Password saved', '<h2>Password saved</h2><p><a href="/">Back to the site</a> and sign in with your new password.</p>'));
   });
-  app.get('/admin/quotes/:number/proof.pdf', admin, async (req, res) => {
-    const q = NUMBER_RE.test(req.params.number) ? db.byNumber(req.params.number) : null;
-    if (!q) return res.sendStatus(404);
-    const file = path.join(proofDir, `${q.number}.pdf`);
-    const pdf = fs.existsSync(file) ? fs.readFileSync(file) : await buildProofPDF({ brand: cfg.brand, quote: q, evaluated: engine.evaluate(q.items, cfg.limits), appRows: describeApplication(q.application) });
-    res.type('application/pdf').send(pdf);
-  });
+
+  // ---- Back office ---------------------------------------------------------------------------------
+  app.use('/admin', createAdminRouter({ db, cfg, mailer, describeApplication }));
 
   app.use(express.static(path.join(__dirname, '..', 'public')));
   app.use((err, req, res, next) => {                                 // JSON parse errors etc.
