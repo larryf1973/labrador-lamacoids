@@ -388,7 +388,7 @@ function renderList(skipFetch) {
     const it = items.find((x) => x.id === el.dataset.edit);
     state = Object.assign(clone(DEFAULT), clone(it.d)); editId = it.id;
     if (state.type === 'valve') { const m = /^(.*?)(\d+)$/.exec(state.vNum); if (m) { state.vPrefix = m[1]; state.vStart = state.vEnd = parseInt(m[2], 10); state.vDigits = m[2].length; } }
-    syncForm(); render(); window.scrollTo({ top: 0, behavior: 'smooth' });
+    syncForm(); render(); window.scrollTo({ top: 0, behavior: 'smooth' }); revealPreview();
   }));
 }
 function saveItems(clean) {
@@ -528,6 +528,30 @@ async function submitQuote(e) {
 }
 
 /* ===================================================================
+   KEEP THE PREVIEW IN VIEW
+   Any change on the left scrolls the right-hand column back to the preview (wide screens only;
+   on phones the page is one column and jumping to the preview would interrupt typing).
+   =================================================================== */
+const wideScreen = window.matchMedia('(min-width: 901px)');
+let flashTimer = null;
+function revealPreview() {
+  if (!wideScreen.matches) return;
+  const side = $('side'), card = $('previewCard');
+  const s = side.getBoundingClientRect(), c = card.getBoundingClientRect();
+  if (c.top >= s.top - 1 && c.bottom <= s.bottom + 1) return;            // already fully visible
+  side.scrollTo({ top: Math.max(0, side.scrollTop + (c.top - s.top) - 4), behavior: 'smooth' });
+  card.classList.remove('flash'); void card.offsetWidth; card.classList.add('flash');
+  clearTimeout(flashTimer); flashTimer = setTimeout(() => card.classList.remove('flash'), 900);
+}
+function watchDesignChanges() {
+  const ctl = $('controls');
+  const go = () => requestAnimationFrame(revealPreview);
+  ctl.addEventListener('input', go);
+  ctl.addEventListener('change', go);
+  ctl.addEventListener('click', (e) => { if (e.target.closest('.swatch, [data-rmfile], .tabs label, #addLine, [data-rm]')) go(); });
+}
+
+/* ===================================================================
    FILE UPLOADS (logo / artwork, reference photo)
    =================================================================== */
 async function fileAspect(file) {
@@ -574,7 +598,7 @@ function setupDrop(dropId, inputId, purpose, key, chipId) {
       const aspect = purpose === 'logo' ? await fileAspect(file) : undefined;
       const up = await uploadFile(file, purpose);
       state[key] = purpose === 'logo' ? { id: up.id, name: up.name, kind: up.kind, aspect } : { id: up.id, name: up.name };
-      syncForm(); render();
+      syncForm(); render(); revealPreview();
     } catch (err) { showFileChip(chipId, null, key, err.message); }
     finally { drop.classList.remove('busy'); input.value = ''; }
   };
@@ -597,6 +621,7 @@ function init() {
   $('btnCancelEdit').addEventListener('click', () => { editId = null; state = clone(DEFAULT); syncForm(); render(); });
   $('btnReset').addEventListener('click', () => { editId = null; state = clone(DEFAULT); syncForm(); render(); $('warn').textContent = ''; });
   $('btnClear').addEventListener('click', () => { if (items.length && confirm('Remove all items from the list?')) { items = []; saveItems(); renderList(); } });
+  watchDesignChanges();
   setupDrop('logoDrop', 'logoFile', 'logo', 'logo', 'logoInfo');
   setupDrop('refDrop', 'refFile', 'ref', 'refPhoto', 'refInfo');
   // Dropping a file anywhere else on the page shouldn't navigate away from the design.
