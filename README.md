@@ -8,7 +8,7 @@ Website at **labrador-lamacoids.biglandventures.ca**. Customers design lamacoid 
 - **Four tag types:** panel tags (nameplates), pipe tags (with flow arrows), valve tags (round, square or octagon, numbered in runs), and ring tags for 22 mm and 30 mm push-buttons and pilot lights.
 - **Materials:** 1/16" and 1/8" two-ply laminate in ten standard industrial colour pairs.
 - **Live price** as the customer designs. Pricing runs on the server only (`src/pricing.json`):
-  - $1.40 per sq in of engraved laminate, for both thicknesses
+  - engraved laminate: $1.40 per sq in for 1/16", $1.90 per sq in for 1/8"
   - plus $0.50 per sq in when adhesive backing is chosen
   - area = overall width × height. Round, octagon and ring tags use their bounding rectangle.
   - holes, radius corners and bevel are free. No minimums and no quantity breaks.

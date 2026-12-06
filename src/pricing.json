@@ -1,6 +1,6 @@
 {
   "_note": "Prices in CAD, before HST and shipping. Area = overall width x height of each tag (bounding rectangle for round, octagon and ring tags). Holes, corner radius and bevel are not charged. Edit these numbers and redeploy to change prices; they are never sent to the browser.",
-  "engravedPerSqIn": { "0.0625": 1.40, "0.125": 1.40 },
+  "engravedPerSqIn": { "0.0625": 1.40, "0.125": 1.90 },
   "adhesivePerSqIn": 0.50,
   "minPerTag": 0,
   "jobSetup": 0

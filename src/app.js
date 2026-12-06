@@ -125,7 +125,7 @@ function createApp(cfg = baseConfig) {
 
   app.get('/healthz', (req, res) => res.json({ ok: true }));
   // Public, non-secret settings for the page (brand name, pickup text) so they are set in one place (.env / Render).
-  app.get('/api/config', (req, res) => res.json({ brand: cfg.brand, pickup: cfg.pickupText, minLetterIn: cfg.limits.minLetterIn, maxPlateIn: cfg.limits.maxPlateIn }));
+  app.get('/api/config', (req, res) => res.json({ brand: cfg.brand, pickup: cfg.pickupText, rates: engine.displayRates(), minLetterIn: cfg.limits.minLetterIn, maxPlateIn: cfg.limits.maxPlateIn }));
 
   // ---- Server-side pricing: the browser never holds the price table -----------------------------
   app.post('/api/estimate', estimateLimiter, (req, res) => {

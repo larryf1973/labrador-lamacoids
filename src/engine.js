@@ -231,6 +231,13 @@ function plateSVG(d, L, opts = {}) {
 }
 
 const round2 = (n) => Math.round(n * 100) / 100;
+const fmtRate = (n) => '$' + n.toFixed(2);
+/** Plain-language price rates, built from pricing.json so text never disagrees with the numbers. */
+function displayRates() {
+  const e = PRICING.engravedPerSqIn;
+  return { thin: e['0.0625'], thick: e['0.125'], adhesive: PRICING.adhesivePerSqIn,
+    text: `${fmtRate(e['0.0625'])}/sq in for 1/16" and ${fmtRate(e['0.125'])}/sq in for 1/8" engraved laminate, plus ${fmtRate(PRICING.adhesivePerSqIn)}/sq in for adhesive backing` };
+}
 
 /** Area is the bounding rectangle of the tag (material used). Holes, radius corners and bevel are free. */
 function priceItem(d, L) {
@@ -259,4 +266,4 @@ function evaluate(rawItems, limits = DEFAULT_LIMITS) {
   return { items, subtotal };
 }
 
-module.exports = { ValidationError, COMBOS, RING_HOLES, TYPE_NAMES, sanitizeDesign, activeLines, layout, fitProblem, plateSVG, priceItem, evaluate, esc, round2 };
+module.exports = { ValidationError, COMBOS, RING_HOLES, TYPE_NAMES, displayRates, sanitizeDesign, activeLines, layout, fitProblem, plateSVG, priceItem, evaluate, esc, round2 };

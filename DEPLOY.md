@@ -29,7 +29,7 @@ If Claude pushed the code for you, skip to Step 2. Otherwise:
 2. Allow Render to see the `labrador-lamacoids` repo. You can limit it to that one repo.
 3. In the Render dashboard, click **New** → **Blueprint**, then pick the `labrador-lamacoids` repo. Render reads `render.yaml` and shows one web service with a 1 GB disk on the Starter plan.
 4. Render asks for the values marked secret:
-   - `SHOP_EMAIL`: the address that should receive quote requests.
+   - `SHOP_EMAIL` is already set to larry.flemming@gmail.com in `render.yaml`.
    - `ADMIN_USER`: any username, for the `/admin` page.
    - `MAIL_FROM` and `RESEND_API_KEY`: leave blank for now (Step 4).
 5. Click **Apply** / **Deploy**. The first build takes a few minutes.
@@ -63,8 +63,9 @@ Without this step, quotes are still saved and appear in `/admin`, but no emails 
 ## Step 5: Test end to end
 1. Open the site on your computer and on your phone.
 2. Design one of each type (panel, pipe, valve, ring) and add them to the list. Check that the prices make sense:
-   - a 3" × 1" panel tag = 3 sq in × $1.40 = **$4.20**
-   - with adhesive = 3 × $1.90 = **$5.70**
+   - a 3" × 1" panel tag, 1/16" = 3 sq in × $1.40 = **$4.20**
+   - the same in 1/8" = 3 × $1.90 = **$5.70**
+   - 1/16" with adhesive = 3 × ($1.40 + $0.50) = **$5.70**; 1/8" with adhesive = 3 × $2.40 = **$7.20**
 3. Fill in the quote form using **your own** email as the customer, and submit.
 4. You should receive **two** emails: the shop copy (to `SHOP_EMAIL`) and the customer copy, each with `Proof-Q….pdf`. Check spam.
 5. Open the PDF and check the drawings and specs. Print one page at 100% and measure a tag with a ruler.

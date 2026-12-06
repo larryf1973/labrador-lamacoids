@@ -104,7 +104,7 @@ function buildProofPDF({ brand, quote, evaluated, appRows = [] }) {
     ordered.forEach(({ it, n }) => row([n, engine.TYPE_NAMES[it.design.type].replace(' (push-button / light)', ''), `${frac(it.L.W)} x ${frac(it.L.H)}`, it.design.qty, money(it.unit), money(it.line)]));
     doc.moveDown(0.3);
     doc.font('Helvetica-Bold').fontSize(11).text(`Estimated subtotal: ${money(evaluated.subtotal)}  (before HST and shipping)`, left, doc.y, { width: pageW, align: 'right' });
-    doc.font('Helvetica').fontSize(8.5).fillColor('#555').text('Pricing: $1.40 per sq in of engraved laminate, plus $0.50 per sq in for adhesive backing. Area is the overall width x height of each tag. Holes and radius corners are included. This is an estimate; the final quote is confirmed after review.', left, doc.y + 4, { width: pageW });
+    doc.font('Helvetica').fontSize(8.5).fillColor('#555').text(`Pricing: ${engine.displayRates().text}. Area is the overall width x height of each tag. Holes and radius corners are included. This is an estimate; the final quote is confirmed after review.`, left, doc.y + 4, { width: pageW });
     doc.fillColor('#000');
 
     // ---- One section per tag type ----

@@ -10,8 +10,9 @@ test('panel tag: 3 x 1 = 3 sq in x $1.40 = $4.20, holes and radius free', () => 
   const [a, b] = engine.evaluate([base, { ...base, holes: 4, radius: 0.25, bevel: true }]).items;
   assert.ok(a.ok, a.error); near(a.unit, 4.20); near(b.unit, 4.20);
 });
-test('1/8" priced the same as 1/16"', () => {
-  near(engine.evaluate([{ ...base, thick: 0.125 }]).items[0].unit, 4.20);
+test('1/8" at $1.90/sq in: 3 sq in -> $5.70; with adhesive $2.40 -> $7.20', () => {
+  near(engine.evaluate([{ ...base, thick: 0.125 }]).items[0].unit, 5.70);
+  near(engine.evaluate([{ ...base, thick: 0.125, adhesive: true }]).items[0].unit, 7.20);
 });
 test('adhesive adds $0.50/sq in: 3 sq in x $1.90 = $5.70', () => {
   near(engine.evaluate([{ ...base, adhesive: true }]).items[0].unit, 5.70);
@@ -34,7 +35,7 @@ test('ring tag, round 2" for 22 mm button: 4 sq in -> $5.60, hole drawn', () => 
 });
 test('ring tag, rectangular 30 mm, and too-small ring rejected', () => {
   const ok = engine.evaluate([{ type: 'ring', font: 'Arimo Bold', combo: 'Red / White', ringShape: 'rect', w: 2, h: 2.5, button: 30, rTop: 'E-STOP', thick: 0.125, adhesive: true, qty: 2 }]).items[0];
-  assert.ok(ok.ok, ok.error); near(ok.unit, 9.5);
+  assert.ok(ok.ok, ok.error); near(ok.unit, 12.0);   // 2 x 2.5 = 5 sq in x ($1.90 + $0.50)
   const bad = engine.evaluate([{ type: 'ring', font: 'Arimo Bold', combo: 'Red / White', ringShape: 'round', ringDia: 1.25, button: 30, rTop: 'X', thick: 0.0625, qty: 1 }]).items[0];
   assert.strictEqual(bad.ok, false);
 });

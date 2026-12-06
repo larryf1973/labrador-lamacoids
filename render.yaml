@@ -32,7 +32,7 @@ services:
       - key: SEND_CUSTOMER_COPY
         value: "true"
       - key: SHOP_EMAIL
-        sync: false
+        value: larry.flemming@gmail.com
       - key: MAIL_FROM
         sync: false
       - key: RESEND_API_KEY

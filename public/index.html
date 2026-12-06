@@ -148,7 +148,7 @@
     <h2>5 · Finish</h2>
     <div class="row">
       <label>Thickness
-        <select data-k="thick" data-num><option value="0.0625">1/16"</option><option value="0.125">1/8"</option></select>
+        <select data-k="thick" data-num id="thickSel"><option value="0.0625">1/16"</option><option value="0.125">1/8"</option></select>
       </label>
       <label id="lblHoles">Screw holes
         <select data-k="holes" data-num><option value="0">None</option><option value="2">2 (one each end)</option><option value="4">4 (corners)</option></select>
@@ -162,8 +162,8 @@
       <label>Edge inset (in)<input type="number" data-k="inset" data-num min="0.0625" max="1" step="0.03125"></label>
     </div>
     <label class="inline"><input type="checkbox" data-k="bevel"> Bevelled edge</label>
-    <label class="inline" style="margin-top:6px"><input type="checkbox" data-k="adhesive"> Adhesive back (+$0.50/sq in)</label>
-    <p class="note">Price: $1.40 per square inch of engraved laminate (overall width × height). Holes and radius corners are included at no charge.</p>
+    <label class="inline" style="margin-top:6px"><input type="checkbox" data-k="adhesive"> Adhesive back <span id="adhRate"></span></label>
+    <p class="note">Price: <span id="rateText">per square inch of engraved laminate</span>, based on the overall width × height. Holes and radius corners are included at no charge.</p>
   </div>
 
   <div class="card">

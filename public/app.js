@@ -284,6 +284,13 @@ async function loadConfig() {
     const c = await r.json();
     CONFIG.brand = c.brand || CONFIG.brand; CONFIG.pickupAddress = c.pickup || '';
     if (c.minLetterIn) CONFIG.minLetterIn = c.minLetterIn; if (c.maxPlateIn) CONFIG.maxPlateIn = c.maxPlateIn;
+    if (c.rates) {
+      const f = (n) => '$' + n.toFixed(2);
+      $('rateText').textContent = c.rates.text;
+      $('adhRate').textContent = `(+${f(c.rates.adhesive)}/sq in)`;
+      $('thickSel').options[0].textContent = `1/16" (${f(c.rates.thin)}/sq in)`;
+      $('thickSel').options[1].textContent = `1/8" (${f(c.rates.thick)}/sq in)`;
+    }
     applyConfig();
   } catch (e) { /* keep defaults */ }
 }
