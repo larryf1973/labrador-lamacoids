@@ -7,11 +7,11 @@ Website at **labrador-lamacoids.biglandventures.ca**. Customers design lamacoid 
 ## What it does
 - **Four tag types:**
   - panel tags (nameplates)
-  - pipe tags, with flow arrows
+  - pipe labels, with flow arrows, a size suggested from the pipe size (ASME A13.1), and tie-wrap mounting by default
   - valve tags: round, square or octagon, numbered as a series from a start number to an end number
   - ring tags for 22 mm and 30 mm push-buttons and pilot lights. Round ring tags come in 60 mm or 90 mm with curved text; rectangular ones have straight text. The button hole can be plain or keyed, and there are quick-pick legends (START, STOP, RESET, …).
 - **Mounting:** screw holes, rivet holes (3/32" to 3/16" rivets, drilled to the usual clearance sizes), tie-wrap slots (the customer enters the tie width and thickness, and slot clearance is added automatically), or none.
-- **Logo or artwork** (panel and pipe tags): customers drag a file onto the page or click to choose one (SVG, PDF, PNG, JPG or WEBP, up to 10 MB). They place it above or below the text, small, medium or large. The preview shows it in the letter colour, as it will engrave. The proof sheet draws PNG, JPG and SVG artwork; PDF artwork shows as a labelled box.
+- **Logo or artwork** (panel tags and pipe labels): customers drag a file onto the page or click to choose one (SVG, PDF, PNG, JPG or WEBP, up to 10 MB). They place it above or below the text, small, medium or large. The preview shows it in the letter colour, as it will engrave. The proof sheet draws PNG, JPG and SVG artwork; PDF artwork shows as a labelled box.
 - **Reference photo:** on any tag, customers can add a photo of an existing tag they want copied (JPG, PNG, WEBP or HEIC). It goes on the proof sheet. The logo and photo files are attached to your quote email, and linked from the order page in the back office.
 - **Colour swatches:** customers click a sample showing the letter colour on the face colour (Black on White, White on Black, Black on Yellow, and so on).
 - **Inches or millimetres:** a switch at the top of the Size section shows every size and input in the customer's choice of unit. Prices stay per square inch.

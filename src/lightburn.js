@@ -47,12 +47,14 @@ function glyphRun(font, text, fsMM, letterSpacingMM = 0) {
   });
   return { glyphs, width: x, k };
 }
-/** Straight text: baseline at (x, y) mm, anchor start/middle/end. */
-function textPaths(font, text, fsMM, x, y, anchor) {
+/** Straight text: baseline at (x, y) mm, anchor start/middle/end; slant > 0 leans it right (synthetic italic). */
+function textPaths(font, text, fsMM, x, y, anchor, slant = 0) {
   const { glyphs, width, k } = glyphRun(font, text, fsMM);
   const x0 = anchor === 'middle' ? x - width / 2 : anchor === 'end' ? x - width : x;
-  return glyphs.map((o) => o.g.path.transform(k, 0, 0, -k, x0 + o.x, y + o.y).toSVG()).join('');
+  // x' = k*gx + slant*k*gy (+ offset): font units are y-up, so tops lean right
+  return glyphs.map((o) => o.g.path.transform(k, 0, slant * k, -k, x0 + o.x, y + o.y).toSVG()).join('');
 }
+const keyFor = (f) => Object.keys(fonts.FONTS).find((k) => fonts.FONTS[k].fam === f.fam && fonts.FONTS[k].w === f.w);
 /** Text on a circle centred (cx, cy), baseline radius r; 'top' reads clockwise over the top, 'bot' left-to-right under. */
 function arcTextPaths(font, text, fsMM, cx, cy, r, dir, lsMM) {
   const { glyphs, width, k } = glyphRun(font, text, fsMM, lsMM);
@@ -138,7 +140,14 @@ function tagMarkup(d, L, loadUpload) {
   if (!L.placeholder) {
     L.lines.forEach((l) => {
       if (l.arc) engrave.push(arcTextPaths(font, l.text, l.fs * MM, W / 2, H / 2, l.arc.r * MM, l.arc.dir, (l.ls || 0) * MM));
-      else engrave.push(textPaths(font, l.text, l.fs * MM, L.x * MM, l.y * MM, L.anchor));
+      else {
+        const f = l.font ? fonts.metrics(keyFor(l.font) || d.font).font : font;
+        const glyphs = textPaths(f, l.text, l.fs * MM, (l.tx ?? L.x) * MM, l.y * MM, L.anchor, l.i ? geo.ITALIC_SLANT : 0);
+        const ul = l.ul ? roundRectPath(l.ul.x * MM, l.ul.y * MM, l.ul.w * MM, l.ul.h * MM, 0) : '';
+        // Inverted line: engrave the box and leave the letters (and underline) as face colour.
+        if (l.box) extra.push(`<path d="${roundRectPath(l.box.x * MM, l.box.y * MM, l.box.w * MM, l.box.h * MM, 0)}${glyphs}${ul}" fill="${ENGRAVE}" fill-rule="evenodd" stroke="none"/>`);
+        else engrave.push(glyphs + ul);
+      }
     });
   }
   if (L.arrow && L.arrow !== 'none') {

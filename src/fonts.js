@@ -23,6 +23,7 @@ const FONTS = {
   'Tinos (serif)': { fam: 'Tinos', w: 400, pkg: 'tinos' },
   'Tinos Bold (serif)': { fam: 'Tinos', w: 700, pkg: 'tinos' },
   'Cousine (mono)': { fam: 'Cousine', w: 400, pkg: 'cousine' },
+  'Cousine Bold (mono)': { fam: 'Cousine', w: 700, pkg: 'cousine' },
   'Saira Stencil One': { fam: 'Saira Stencil One', w: 400, pkg: 'saira-stencil-one' },
   'Allerta Stencil': { fam: 'Allerta Stencil', w: 400, pkg: 'allerta-stencil' }
 };
@@ -63,4 +64,10 @@ function filePath(key) { return load(key).file; }
 /** Verify every font loads; call at startup so a missing file fails fast. */
 function verifyAll() { Object.keys(FONTS).forEach(load); }
 
-module.exports = { FONTS, metrics, filePath, verifyAll };
+/** Key of the bold (700) weight of a font's family, or null if the family has no bold. */
+function boldKey(key) {
+  const f = FONTS[key]; if (!f) return null;
+  return Object.keys(FONTS).find((k) => FONTS[k].fam === f.fam && FONTS[k].w === 700) || null;
+}
+
+module.exports = { FONTS, metrics, filePath, verifyAll, boldKey };

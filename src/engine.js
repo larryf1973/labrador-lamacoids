@@ -78,6 +78,11 @@ function sanitizeDesign(raw, limits = DEFAULT_LIMITS, ctx = null) {
   d.vTop = clean(raw.vTop, 30); d.vBot = clean(raw.vBot, 30); d.vNum = clean(raw.vNum, 40);
   d.qty = Math.round(num(raw.qty ?? 1, 1, 10000, 'Quantity'));
   d.ref = clean(raw.ref, 60);
+  // Pipe labels: nominal pipe size + insulation, and the minimum label size suggested from ASME A13.1.
+  d.pipeNPS = d.type === 'pipe' && geo.PIPE_NPS.some((r) => r[0] === raw.pipeNPS) ? raw.pipeNPS : '';
+  d.insul = d.pipeNPS ? num(raw.insul ?? 0, 0, 12, 'Insulation thickness') : 0;
+  d.minW = d.sizeBy === 'letter' ? num(raw.minW ?? 0, 0, limits.maxPlateIn, 'Minimum length') : 0;
+  d.minH = d.sizeBy === 'letter' ? num(raw.minH ?? 0, 0, limits.maxPlateIn, 'Minimum height') : 0;
   d.logo = d.type === 'nameplate' || d.type === 'pipe' ? cleanUpload(raw.logo, 'logo', ctx, 'Logo') : null;
   d.logoPos = oneOf(raw.logoPos || 'above', ['above', 'below'], 'logo placement');
   d.logoSize = oneOf(raw.logoSize || 'm', ['s', 'm', 'l'], 'logo size');
@@ -92,14 +97,18 @@ function sanitizeDesign(raw, limits = DEFAULT_LIMITS, ctx = null) {
     if (!Array.isArray(raw.lines)) throw new ValidationError('Text lines are required.');
     d.lines = raw.lines.slice(0, 6).map((l) => ({
       text: clean(l && l.text, 60),
-      scale: oneOf(Number(l && l.scale), [1, 1.5, 2], 'line size')
+      scale: oneOf(Number(l && l.scale), [1, 1.5, 2], 'line size'),
+      b: !!(l && l.b), i: !!(l && l.i), u: !!(l && l.u), inv: !!(l && l.inv)
     }));
     if (!d.lines.some((l) => l.text)) throw new ValidationError('Enter some text.');
   }
   return d;
 }
 
-const layout = (d) => geo.layout(d, fonts.metrics(d.font), fonts.FONTS[d.font]);
+const layout = (d) => geo.layout(d, fonts.metrics(d.font), fonts.FONTS[d.font], () => {
+  const k = fonts.boldKey(d.font);
+  return k ? { m: fonts.metrics(k), font: fonts.FONTS[k] } : null;
+});
 const fitProblem = (d, L, limits = DEFAULT_LIMITS) => geo.fitProblem(d, L, limits);
 const plateSVG = (d, L, opts) => geo.plateSVG(d, L, opts);
 

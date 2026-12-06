@@ -27,7 +27,7 @@ const PIPE_CLASSES = [
   ['Safe materials (green)', 'Green / White'],
   ['Protective materials (blue)', 'Blue / White']
 ];
-const KIND = { nameplate: 'Panel tag', pipe: 'Pipe tag', valve: 'Valve tag', ring: 'Ring tag' };
+const KIND = { nameplate: 'Panel tag', pipe: 'Pipe label', valve: 'Valve tag', ring: 'Ring tag' };
 /* Engraving fonts. Your CNC/laser software must have the same font, or proofs will not match. */
 const FONTS = {
   'Arimo': { fam: 'Arimo', w: 400 }, 'Arimo Bold': { fam: 'Arimo', w: 700 },
@@ -35,7 +35,7 @@ const FONTS = {
   'Montserrat Bold': { fam: 'Montserrat', w: 700 },
   'Oswald (condensed)': { fam: 'Oswald', w: 400 }, 'Oswald Bold (condensed)': { fam: 'Oswald', w: 700 },
   'Tinos (serif)': { fam: 'Tinos', w: 400 }, 'Tinos Bold (serif)': { fam: 'Tinos', w: 700 },
-  'Cousine (mono)': { fam: 'Cousine', w: 400 },
+  'Cousine (mono)': { fam: 'Cousine', w: 400 }, 'Cousine Bold (mono)': { fam: 'Cousine', w: 700 },
   'Saira Stencil One': { fam: 'Saira Stencil One', w: 400 }, 'Allerta Stencil': { fam: 'Allerta Stencil', w: 400 }
 };
 const PRESETS = [
@@ -55,6 +55,7 @@ const DEFAULT = {
   thick: 0.0625, mount: 'holes', holes: 2, rivet: '0.125', holeDia: 0.1875, inset: 0.25, tieW: 0.19, tieT: 0.05, adhesive: false, radius: 0,
   shape: 'round', dia: 1.5, vTop: '', vBot: '', vPrefix: 'V-', vStart: 101, vEnd: 101, vDigits: 3, vNum: '',
   logo: null, logoPos: 'above', logoSize: 'm', refPhoto: null,
+  pipeNPS: '', insul: 0, minW: 0, minH: 0,
   qty: 1, ref: ''
 };
 let state = clone(DEFAULT);
@@ -107,7 +108,11 @@ function fontMetrics(f) {
   return { cap, width: (t) => { mctx.font = css; return mctx.measureText(t).width / 100; } };
 }
 const activeLines = (d) => G.activeLines(d);
-function layout(d) { const f = FONTS[d.font] || FONTS['Arimo Bold']; return G.layout(d, fontMetrics(f), f); }
+function layout(d) {
+  const f = FONTS[d.font] || FONTS['Arimo Bold'];
+  const bk = Object.keys(FONTS).find((k) => FONTS[k].fam === f.fam && FONTS[k].w === 700);
+  return G.layout(d, fontMetrics(f), f, () => (bk ? { m: fontMetrics(FONTS[bk]), font: FONTS[bk] } : null));
+}
 const plateSVG = (d, L) => G.plateSVG(d, L, { faint: true });
 
 /* ===================================================================
@@ -155,6 +160,7 @@ function buildSelects() {
   $('swatches').innerHTML = COMBOS.map(([name, bg, fg]) => `<button type="button" class="swatch" role="radio" aria-checked="false" data-combo="${esc(name)}" title="${esc(G.comboLabel(name))}">
       <span class="chip" style="background:${bg};color:${fg}">ABC</span><span class="nm">${esc(G.comboLabel(name))}</span></button>`).join('');
   $('swatches').querySelectorAll('.swatch').forEach((b) => b.addEventListener('click', () => { setCombo(b.dataset.combo); syncForm(); render(); }));
+  $('pipeNPS').innerHTML = '<option value="">Choose…</option>' + G.PIPE_NPS.map(([n, od]) => `<option value="${n}">${n}\" (OD ${od.toFixed(3)}\")</option>`).join('');
   $('rivetSel').innerHTML = Object.entries(G.RIVETS).map(([k, r]) => `<option value="${k}">${esc(r.label)}</option>`).join('');
   const pre = G.RING_PRESETS.map((t) => `<option>${esc(t)}</option>`).join('');
   $('presetTop').innerHTML = '<option value="">Quick pick…</option>' + pre;
@@ -207,6 +213,10 @@ function syncVisibility() {
   $('rowRingRound').classList.toggle('hide', !ring || state.ringShape !== 'round');
   $('rowRingRect').classList.toggle('hide', !ring || state.ringShape !== 'rect');
   $('lblMount').classList.toggle('hide', ring);
+  document.querySelector('select[data-k=mount] option[value=holes]').textContent = state.type === 'valve' ? 'Hole for chain' : 'Screw holes';
+  document.querySelector('select[data-k=mount] option[value=rivets]').textContent = state.type === 'valve' ? 'Rivet hole' : 'Rivet holes';
+  document.querySelector('select[data-k=mount] option[value=tie]').textContent = state.type === 'valve' ? 'Tie-wrap slot' : 'Tie-wrap slots';
+  if (state.type === 'pipe') $('pipeNote').textContent = pipeNoteText();
   $('rowLogoOpts').classList.toggle('hide', !state.logo);
   showFileChip('logoInfo', state.logo, 'logo');
   showFileChip('refInfo', state.refPhoto, 'refPhoto');
@@ -240,6 +250,23 @@ function fixRingSize() {
   state.w = state.button === 30 ? 2.25 : 2; state.h = state.button === 30 ? 3 : 2.5;
   return true;
 }
+/* Pipe labels: suggest letter height and minimum size from ASME A13.1 for the chosen pipe size. */
+function applyPipeSize() {
+  const sg = state.pipeNPS ? G.pipeSuggestion(state.pipeNPS, state.insul) : null;
+  if (!sg) { state.minW = 0; state.minH = 0; syncForm(); return; }
+  state.sizeBy = 'letter'; state.letterH = sg.letter;
+  state.minW = Math.min(sg.length, CONFIG.maxPlateIn); state.minH = sg.height;
+  syncForm();
+}
+function pipeNoteText() {
+  const sg = state.pipeNPS ? G.pipeSuggestion(state.pipeNPS, state.insul) : null;
+  if (!sg) return 'Pick the pipe size to get the label size ASME A13.1 recommends.';
+  let t = `Outside diameter ${fmtLen(sg.od)}. ASME A13.1 recommends letters at least ${fmtLen(sg.letter)} high and a colour field at least ${fmtLen(sg.length)} long. ` +
+    `Suggested label: ${fmtLen(Math.min(sg.length, CONFIG.maxPlateIn))} × ${fmtLen(sg.height)}; it grows if your text needs more room.`;
+  if (sg.length > CONFIG.maxPlateIn) t += ` The longest single label we make is ${fmtLen(CONFIG.maxPlateIn)}; for this pipe use two labels end to end, or ask us.`;
+  if (sg.tagRecommended) t += ' For pipes under 3/4" OD, ASME recommends a tag instead of a label.';
+  return t;
+}
 function setCombo(name) { const c = COMBOS.find((x) => x[0] === name); if (c) { state.combo = c[0]; state.bg = c[1]; state.fg = c[2]; } }
 function valveCount() { return Math.floor(state.vEnd) - Math.floor(state.vStart) + 1; }
 function valveNum(i) { return state.vPrefix + String(Math.max(0, (state.vStart | 0) + i)).padStart(Math.max(1, state.vDigits | 0), '0'); }
@@ -257,6 +284,10 @@ function bindControls() {
       if (k === 'font') { $('font').value = v; $('font2').value = v; $('font3').value = v; ensureFont(); }
       if (k === 'combo') { setCombo(v); syncForm(); }
       if (k === 'pipeClass') { const c = PIPE_CLASSES.find((x) => x[0] === v); if (c && c[1]) setCombo(c[1]); syncForm(); }
+      if (k === 'type') { const mnt = { nameplate: 'holes', pipe: 'tie', valve: 'holes' }[v]; if (mnt) state.mount = mnt; syncForm(); }
+      if (k === 'font') renderLineRows();
+      if (k === 'pipeNPS' || k === 'insul') applyPipeSize();
+      if (k === 'sizeBy' && v === 'plate') { state.minW = 0; state.minH = 0; }
       if ((k === 'type' || k === 'ringShape' || k === 'button') && fixRingSize()) syncForm();
       if (k === 'w' || k === 'h') document.querySelectorAll(`[data-k="${k}"]`).forEach((o) => { if (o !== el) o.value = el.value; });
       if (k === 'vStart' && state.vEnd < v) { state.vEnd = v; syncForm(); }
@@ -280,15 +311,25 @@ function bindControls() {
   $('addLine').addEventListener('click', () => { if (state.lines.length < 6) { state.lines.push({ text: '', scale: 1 }); renderLineRows(); render(); } });
   $('zoom').addEventListener('change', render);
 }
+const STYLE_BTNS = [['b', 'B', 'Bold'], ['i', 'I', 'Italic'], ['u', 'U', 'Underline'], ['inv', 'INV', 'Invert: box around the line in reversed colours']];
 function renderLineRows() {
+  const hasBold = (() => { const f = FONTS[state.font]; return !!f && Object.values(FONTS).some((g) => g.fam === f.fam && g.w === 700); })();
   $('lines').innerHTML = state.lines.map((l, i) => `
     <div class="ln">
-      <input type="text" value="${esc(l.text)}" data-i="${i}" maxlength="60" placeholder="Line ${i + 1}">
-      <select data-s="${i}">${[1, 1.5, 2].map((s) => `<option value="${s}" ${s === l.scale ? 'selected' : ''}>${s}×</option>`).join('')}</select>
-      ${state.lines.length > 1 ? `<button class="sm" data-rm="${i}" type="button">✕</button>` : ''}
+      <input type="text" value="${esc(l.text)}" data-i="${i}" maxlength="60" placeholder="Line ${i + 1}" aria-label="Line ${i + 1} text">
+      <select data-s="${i}" aria-label="Line ${i + 1} text scale">${[1, 1.5, 2].map((s) => `<option value="${s}" ${s === l.scale ? 'selected' : ''}>${s}×</option>`).join('')}</select>
+      <span class="sty" role="group" aria-label="Line ${i + 1} style">${STYLE_BTNS.map(([k, t, tip]) => {
+        const off = k === 'b' && !hasBold;
+        return `<button type="button" class="sb sb-${k}" data-st="${k}" data-li="${i}" aria-pressed="${!!l[k]}" title="${off ? 'This font has no bold weight' : tip}"${off ? ' disabled' : ''}>${t}</button>`;
+      }).join('')}</span>
+      ${state.lines.length > 1 ? `<button class="sm" data-rm="${i}" type="button" aria-label="Remove line ${i + 1}">✕</button>` : '<span></span>'}
     </div>`).join('');
   $('lines').querySelectorAll('input[data-i]').forEach((el) => el.addEventListener('input', () => { state.lines[+el.dataset.i].text = el.value; render(); }));
   $('lines').querySelectorAll('select[data-s]').forEach((el) => el.addEventListener('change', () => { state.lines[+el.dataset.s].scale = parseFloat(el.value); render(); }));
+  $('lines').querySelectorAll('button[data-st]').forEach((el) => el.addEventListener('click', () => {
+    const ln = state.lines[+el.dataset.li], k = el.dataset.st;
+    ln[k] = !ln[k]; el.setAttribute('aria-pressed', String(ln[k])); render();
+  }));
   $('lines').querySelectorAll('button[data-rm]').forEach((el) => el.addEventListener('click', () => { state.lines.splice(+el.dataset.rm, 1); renderLineRows(); render(); }));
 }
 function ensureFont() {
@@ -353,7 +394,7 @@ function describe(d) {
   const col = G.comboLabel(d.combo);
   const kind = d.type === 'valve' ? 'Valve tag (' + d.shape + ')' : d.type === 'ring' ? `Ring tag (${d.ringShape === 'round' ? d.ringMM + ' mm round' : 'rectangular'}, ${d.button} mm ${d.keyed ? 'keyed' : 'plain'} hole)` : KIND[d.type];
   const n = d.type === 'valve' ? 1 : d.holes;
-  const mount = d.type === 'ring' ? '' : d.mount === 'tie' ? `tie-wrap slots (${fmtLen(d.tieW)} tie)` : d.mount === 'holes' ? `${n} screw hole${n > 1 ? 's' : ''}`
+  const mount = d.type === 'ring' ? '' : d.mount === 'tie' ? `tie-wrap slot${n > 1 ? 's' : ''} (${fmtLen(d.tieW)} tie)` : d.mount === 'holes' ? (d.type === 'valve' ? 'hole for chain' : `${n} screw hole${n > 1 ? 's' : ''}`)
     : d.mount === 'rivets' ? `${n} rivet hole${n > 1 ? 's' : ''} (${(G.RIVETS[d.rivet] || {}).label || ''})` : 'no holes';
   const extras = [d.logo && (d.type === 'nameplate' || d.type === 'pipe') ? `logo ${d.logoPos} text` : '', d.refPhoto ? 'reference photo' : ''].filter(Boolean).join(' · ');
   return { L, txt, col, kind, mount, extras, size: fmtSize(L.W, L.H), thick: d.thick === 0.0625 ? '1/16"' : '1/8"' };

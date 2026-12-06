@@ -71,7 +71,30 @@
   /** Customer-facing colour name: letter colour on face colour, e.g. "Black on White". */
   function comboLabel(key) { const [face, letters] = String(key).split(' / '); return letters ? `${letters} on ${face}` : String(key); }
 
-  const TYPE_NAMES = { nameplate: 'Panel tag / nameplate', pipe: 'Pipe tag', valve: 'Valve tag', ring: 'Ring tag (push-button / light)' };
+  const TYPE_NAMES = { nameplate: 'Panel tag / nameplate', pipe: 'Pipe label', valve: 'Valve tag', ring: 'Ring tag (push-button / light)' };
+
+  /*
+   * Pipe labels: nominal pipe size -> actual outside diameter (in), per ASME B36.10M.
+   * Suggested size follows the ASME A13.1 (2020/2023) table of letter height and colour-field length
+   * by outside diameter of pipe or covering. Label height is not set by ASME; we suggest 2 x letter height.
+   */
+  const PIPE_NPS = [['1/2', 0.840], ['3/4', 1.050], ['1', 1.315], ['1-1/4', 1.660], ['1-1/2', 1.900], ['2', 2.375], ['2-1/2', 2.875],
+    ['3', 3.500], ['4', 4.500], ['5', 5.563], ['6', 6.625], ['8', 8.625], ['10', 10.750], ['12', 12.750], ['14', 14.000], ['16', 16.000]];
+  const ASME_A131 = [   // [max OD in (inclusive), colour-field length in, letter height in]
+    [1.375, 8, 0.5], [2.4375, 8, 0.75], [6.75, 12, 1.25], [10, 24, 2.5], [Infinity, 32, 3.5]];
+  /** Suggested pipe label for a nominal size and insulation thickness (in). */
+  function pipeSuggestion(nps, insul = 0) {
+    const row = PIPE_NPS.find((r) => r[0] === nps);
+    if (!row) return null;
+    const od = row[1] + 2 * Math.max(0, insul || 0);
+    const [, length, letter] = ASME_A131.find((r) => od <= r[0] + 1e-9);
+    return { od, length, letter, height: Math.ceil(letter * 2 * 8) / 8, tagRecommended: od < 0.75 };
+  }
+
+  /* Per-line text styles (panel tags and pipe labels). */
+  const ITALIC_SLANT = Math.tan(12 * Math.PI / 180);   // synthetic oblique, same on screen, proof and laser
+  const INV_PAD_X = 0.35, INV_PAD_Y = 0.35;            // inverted box padding, in cap heights
+  const UL_OFFSET = 0.14, UL_THICK = 0.08;             // underline position/thickness, in cap heights
 
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const f4 = (n) => (+n).toFixed(4);
@@ -83,7 +106,8 @@
       : d.type === 'ring' ? [{ text: d.rTop, scale: 1, pos: 'top' }, { text: d.rBot, scale: 1, pos: 'bot' }]
         : (d.lines || []);
     return src.filter((l) => l.text && String(l.text).trim())
-      .map((l) => ({ text: d.caps || d.type === 'valve' ? String(l.text).toUpperCase() : String(l.text), scale: l.scale, pos: l.pos }));
+      .map((l) => ({ text: d.caps || d.type === 'valve' ? String(l.text).toUpperCase() : String(l.text), scale: l.scale, pos: l.pos,
+        b: !!l.b, i: !!l.i, u: !!l.u, inv: !!l.inv }));
   }
 
   /** Tie-wrap slot size for this design. */
@@ -147,15 +171,23 @@
     return { W, H, C, lines, x: cx, anchor: 'middle', font, arrow: 'none', arrowLen: 0, holeX: 0, placeholder, mx: 0, fits: C > 0, ring: { cx, cy, r: hr, keyed: !!d.keyed, keyW: b.keyW / MM, keyD: kd } };
   }
 
-  /** Lay out a design. m = { cap, width(text) } for the design's font; font = { fam, w }. */
-  function layout(d, m, font) {
+  /**
+   * Lay out a design. m = { cap, width(text) } for the design's font; font = { fam, w }.
+   * boldOf() (optional) returns { m, font } for the bold weight of the same family, or null if none.
+   */
+  function layout(d, m, font, boldOf) {
     if (d.type === 'ring') return ringLayout(d, m, font);
     let ls = activeLines(d);
     const placeholder = !ls.length;
     if (placeholder) ls = [{ text: 'YOUR TEXT', scale: 1 }];
+    const bold = boldOf ? boldOf() : null;
+    const face = (l) => (l.b && bold ? bold : { m, font });
     const n = ls.length;
-    const kH = ls.reduce((s, l) => s + l.scale, 0) + (n - 1) * GAP;
-    const kW = Math.max(...ls.map((l) => l.scale * m.width(l.text))) / m.cap;
+    const padY = (l) => (l.inv ? 2 * INV_PAD_Y * l.scale : 0);
+    // width of each line in cap heights (of the base font): text + italic overhang + invert padding
+    const kw = ls.map((l) => l.scale * (face(l).m.width(l.text) / m.cap + (l.i ? ITALIC_SLANT : 0) + (l.inv ? 2 * INV_PAD_X : 0)));
+    const kH = ls.reduce((s, l) => s + l.scale + padY(l), 0) + (n - 1) * GAP;
+    const kW = Math.max(...kw);
     const isValve = d.type === 'valve';
     const tie = d.mount === 'tie', screws = hasHoles(d), hd = holeDiaOf(d);
     const slot = tie ? tieSlot(d) : null;
@@ -163,7 +195,7 @@
     const arrow = d.type === 'pipe' ? d.arrow : 'none';
     const hasL = arrow === 'left' || arrow === 'both', hasR = arrow === 'right' || arrow === 'both';
     let W, H, C, mx, my, arrowLen = 0, resL, resR, top, availW, availH;
-    // Logo / artwork above or below the text (panel and pipe tags).
+    // Logo / artwork above or below the text (panel tags and pipe labels).
     const logo = !isValve && d.logo && d.logo.id ? d.logo : null;
     const aspect = logo ? (logo.aspect || 2) : 1;
     let logoH = 0, logoW = 0, logoGap = 0;
@@ -184,8 +216,8 @@
       resL = Math.max(mx, holeX) + (hasL ? arrowLen + 0.1 : 0);
       resR = Math.max(mx, holeX) + (hasR ? arrowLen + 0.1 : 0);
       if (logo) { logoH = LOGO_LETTER[d.logoSize] * C; logoW = logoH * aspect; logoGap = 0.5 * C; }
-      W = Math.max(0.5, Math.ceil((Math.max(kW * C, logoW) + resL + resR) * 16) / 16);
-      H = Math.max(0.5, Math.ceil((kH * C + logoH + logoGap + 2 * my) * 16) / 16);
+      W = Math.max(0.5, d.minW || 0, Math.ceil((Math.max(kW * C, logoW) + resL + resR) * 16) / 16);
+      H = Math.max(0.5, d.minH || 0, Math.ceil((kH * C + logoH + logoGap + 2 * my) * 16) / 16);
       if (tie) H = Math.max(H, Math.ceil((2 * slot.wid + TIE_BRIDGE + 0.16) * 16) / 16);
       availW = W - resL - resR; availH = H - 2 * my; top = my;
     } else {
@@ -206,13 +238,25 @@
     const groupH = blockH + logoH + logoGap;
     const start = top + (availH - groupH) / 2;
     let y = logo && d.logoPos === 'above' ? start + logoH + logoGap : start;
+    const x = d.align === 'left' ? resL : d.align === 'right' ? W - resR : resL + availW / 2;
     const lines = ls.map((l) => {
-      const cap = l.scale * C;
-      const o = { text: l.text, fs: cap / m.cap, y: y + cap };
+      const cap = l.scale * C, f = face(l);
+      if (l.inv) y += INV_PAD_Y * cap;
+      const tw = l.scale * C * f.m.width(l.text) / m.cap;             // text advance width (in)
+      const o = { text: l.text, fs: cap / m.cap, y: y + cap, cap, tw, b: l.b && !!bold, i: l.i, u: l.u, inv: l.inv, font: f.font };
+      if (l.inv) {
+        const bw = tw + (l.i ? ITALIC_SLANT * cap : 0) + 2 * INV_PAD_X * cap;
+        const bx = d.align === 'left' ? x : d.align === 'right' ? x - bw : x - bw / 2;
+        o.box = { x: bx, y: y - INV_PAD_Y * cap, w: bw, h: cap * (1 + 2 * INV_PAD_Y) };
+        o.tx = d.align === 'left' ? x + INV_PAD_X * cap : d.align === 'right' ? x - INV_PAD_X * cap - (l.i ? ITALIC_SLANT * cap : 0) : x - (l.i ? ITALIC_SLANT * cap / 2 : 0);
+        y += INV_PAD_Y * cap;
+      } else o.tx = x - (l.i && d.align !== 'left' ? ITALIC_SLANT * cap * (d.align === 'right' ? 1 : 0.5) : 0);
+      // underline span (left edge of the text run and its width)
+      const left = L_anchor(d.align, o.tx, tw);
+      if (l.u) o.ul = { x: left, y: o.y + UL_OFFSET * cap, w: tw, h: UL_THICK * cap };
       y += cap + GAP * C;
       return o;
     });
-    const x = d.align === 'left' ? resL : d.align === 'right' ? W - resR : resL + availW / 2;
     const anchor = d.align === 'left' ? 'start' : d.align === 'right' ? 'end' : 'middle';
     const logoBox = logo ? {
       x: d.align === 'left' ? resL : d.align === 'right' ? W - resR - logoW : resL + (availW - logoW) / 2,
@@ -220,6 +264,8 @@
     } : null;
     return { W, H, C, lines, x, anchor, font, arrow, arrowLen, holeX, placeholder, mx: mx || 0, fits: kW * C <= availW + 1e-6, slot, logo: logoBox };
   }
+
+  const L_anchor = (align, x, w) => (align === 'left' ? x : align === 'right' ? x - w : x - w / 2);
 
   /** Customer-readable reason the design can't be made, or ''. */
   function fitProblem(d, L, limits) {
@@ -293,7 +339,12 @@
         defs += `<path id="${id}p${i}" d="M ${f4(cx - r)} ${f4(cy)} A ${f4(r)} ${f4(r)} 0 0 ${sweep} ${f4(cx + r)} ${f4(cy)}" fill="none"/>`;
         txt += `<text ${common}${l.ls ? ` letter-spacing="${f4(l.ls)}"` : ''}><textPath href="#${id}p${i}" startOffset="50%" text-anchor="middle">${esc(l.text)}</textPath></text>`;
       } else {
-        txt += `<text x="${f4(L.x)}" y="${f4(l.y)}" text-anchor="${L.anchor}" ${common}>${esc(l.text)}</text>`;
+        const lf = l.font || L.font;
+        const ink = l.inv ? bg : fg;
+        if (l.box) txt += `<rect x="${f4(l.box.x)}" y="${f4(l.box.y)}" width="${f4(l.box.w)}" height="${f4(l.box.h)}" fill="${fg}"${op}/>`;
+        const slant = l.i ? ` transform="matrix(1 0 ${f4(-ITALIC_SLANT)} 1 ${f4(ITALIC_SLANT * l.y)} 0)"` : '';
+        txt += `<text x="${f4(l.tx ?? L.x)}" y="${f4(l.y)}" text-anchor="${L.anchor}" font-family="${esc(lf.fam)}, sans-serif" font-weight="${lf.w}" font-size="${f4(l.fs)}" fill="${ink}"${op}${slant}>${esc(l.text)}</text>`;
+        if (l.ul) txt += `<rect x="${f4(l.ul.x)}" y="${f4(l.ul.y)}" width="${f4(l.ul.w)}" height="${f4(l.ul.h)}" fill="${ink}"${op}/>`;
       }
     });
     // Logo: shown "as engraved" (one colour, the letter colour) by default; 'placeholder' draws a labelled box.
@@ -325,5 +376,5 @@
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${f4(W)} ${f4(H)}" width="${wa}" height="${ha}">${defs ? '<defs>' + defs + '</defs>' : ''}${shape}${logoSvg}${txt}${arr}${holes}</svg>`;
   }
 
-  return { MM, COMBOS, RIVETS, holeDiaOf, comboLabel, RING_BUTTONS, RING_ROUND_MM, RING_PRESETS, TIE_PRESETS, TYPE_NAMES, esc, activeLines, tieSlot, tieSlots, layout, fitProblem, plateSVG };
+  return { MM, PIPE_NPS, pipeSuggestion, ITALIC_SLANT, COMBOS, RIVETS, holeDiaOf, comboLabel, RING_BUTTONS, RING_ROUND_MM, RING_PRESETS, TIE_PRESETS, TYPE_NAMES, esc, activeLines, tieSlot, tieSlots, layout, fitProblem, plateSVG };
 });
