@@ -100,6 +100,8 @@
   }
 
   const GAP = 0.4;
+  const LOGO_PLATE = { s: 0.28, m: 0.4, l: 0.55 };   // logo height as a share of the tag's usable height
+  const LOGO_LETTER = { s: 1.5, m: 2.5, l: 4 };       // in letter-height mode: logo height in letter heights
 
   function ringLayout(d, m, font) {
     const b = RING_BUTTONS[d.button], hr = b.hole / 2 / MM, kd = d.keyed ? b.keyD / MM : 0, g = 0.06;
@@ -161,6 +163,10 @@
     const arrow = d.type === 'pipe' ? d.arrow : 'none';
     const hasL = arrow === 'left' || arrow === 'both', hasR = arrow === 'right' || arrow === 'both';
     let W, H, C, mx, my, arrowLen = 0, resL, resR, top, availW, availH;
+    // Logo / artwork above or below the text (panel and pipe tags).
+    const logo = !isValve && d.logo && d.logo.id ? d.logo : null;
+    const aspect = logo ? (logo.aspect || 2) : 1;
+    let logoH = 0, logoW = 0, logoGap = 0;
 
     if (isValve) {
       W = H = d.dia;
@@ -177,8 +183,9 @@
       arrowLen = arrow !== 'none' ? 2.2 * C : 0;
       resL = Math.max(mx, holeX) + (hasL ? arrowLen + 0.1 : 0);
       resR = Math.max(mx, holeX) + (hasR ? arrowLen + 0.1 : 0);
-      W = Math.max(0.5, Math.ceil((kW * C + resL + resR) * 16) / 16);
-      H = Math.max(0.5, Math.ceil((kH * C + 2 * my) * 16) / 16);
+      if (logo) { logoH = LOGO_LETTER[d.logoSize] * C; logoW = logoH * aspect; logoGap = 0.5 * C; }
+      W = Math.max(0.5, Math.ceil((Math.max(kW * C, logoW) + resL + resR) * 16) / 16);
+      H = Math.max(0.5, Math.ceil((kH * C + logoH + logoGap + 2 * my) * 16) / 16);
       if (tie) H = Math.max(H, Math.ceil((2 * slot.wid + TIE_BRIDGE + 0.16) * 16) / 16);
       availW = W - resL - resR; availH = H - 2 * my; top = my;
     } else {
@@ -188,10 +195,17 @@
       resL = Math.max(mx, holeX) + (hasL ? arrowLen + 0.1 : 0);
       resR = Math.max(mx, holeX) + (hasR ? arrowLen + 0.1 : 0);
       availW = W - resL - resR; availH = H - 2 * my; top = my;
-      C = Math.max(0.01, Math.min(availW / kW, availH / kH));
+      if (logo) {
+        logoGap = Math.max(0.04, 0.06 * availH);
+        logoW = Math.min(availW, availH * LOGO_PLATE[d.logoSize] * aspect);
+        logoH = logoW / aspect;
+      }
+      C = Math.max(0.01, Math.min(availW / kW, (availH - logoH - logoGap) / kH));
     }
     const blockH = kH * C;
-    let y = top + (availH - blockH) / 2;
+    const groupH = blockH + logoH + logoGap;
+    const start = top + (availH - groupH) / 2;
+    let y = logo && d.logoPos === 'above' ? start + logoH + logoGap : start;
     const lines = ls.map((l) => {
       const cap = l.scale * C;
       const o = { text: l.text, fs: cap / m.cap, y: y + cap };
@@ -200,7 +214,11 @@
     });
     const x = d.align === 'left' ? resL : d.align === 'right' ? W - resR : resL + availW / 2;
     const anchor = d.align === 'left' ? 'start' : d.align === 'right' ? 'end' : 'middle';
-    return { W, H, C, lines, x, anchor, font, arrow, arrowLen, holeX, placeholder, mx: mx || 0, fits: kW * C <= availW + 1e-6, slot };
+    const logoBox = logo ? {
+      x: d.align === 'left' ? resL : d.align === 'right' ? W - resR - logoW : resL + (availW - logoW) / 2,
+      y: d.logoPos === 'above' ? start : start + blockH + logoGap, w: logoW, h: logoH
+    } : null;
+    return { W, H, C, lines, x, anchor, font, arrow, arrowLen, holeX, placeholder, mx: mx || 0, fits: kW * C <= availW + 1e-6, slot, logo: logoBox };
   }
 
   /** Customer-readable reason the design can't be made, or ''. */
@@ -278,6 +296,25 @@
         txt += `<text x="${f4(L.x)}" y="${f4(l.y)}" text-anchor="${L.anchor}" ${common}>${esc(l.text)}</text>`;
       }
     });
+    // Logo: shown "as engraved" (one colour, the letter colour) by default; 'placeholder' draws a labelled box.
+    let logoSvg = '';
+    if (L.logo && d.logo) {
+      const b = L.logo, mode = opts.logoMode || 'engraved';
+      const box = `x="${f4(b.x)}" y="${f4(b.y)}" width="${f4(b.w)}" height="${f4(b.h)}"`;
+      if (mode === 'placeholder' || d.logo.kind === 'pdf') {
+        const fs = Math.min(b.h * 0.3, b.w / 6);
+        logoSvg = `<rect ${box} fill="none" stroke="${fg}" stroke-width="${f4(Math.max(0.01, b.h / 40))}" stroke-dasharray="${f4(b.h / 10)} ${f4(b.h / 14)}"/>` +
+          `<text x="${f4(b.x + b.w / 2)}" y="${f4(b.y + b.h / 2 + fs * 0.35)}" text-anchor="middle" font-family="Arial, sans-serif" font-weight="700" font-size="${f4(fs)}" fill="${fg}">LOGO</text>`;
+      } else if (mode !== 'none') {
+        const href = `${opts.uploadBase || '/api/uploads/'}${d.logo.id}`;
+        // Composite over white, turn darkness into opacity, then fill with the letter colour.
+        defs += `<filter id="${id}lg" x="0" y="0" width="1" height="1" color-interpolation-filters="sRGB"><feFlood flood-color="#fff" result="w"/><feComposite in="SourceGraphic" in2="w" operator="over" result="s"/>` +
+          `<feColorMatrix in="s" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -0.2126 -0.7152 -0.0722 0 1" result="a"/>` +
+          `<feComponentTransfer in="a" result="b"><feFuncA type="linear" slope="1.6" intercept="-0.25"/></feComponentTransfer>` +
+          `<feFlood flood-color="${fg}"/><feComposite in2="b" operator="in"/></filter>`;
+        logoSvg = `<image href="${href}" ${box} preserveAspectRatio="xMidYMid meet"${mode === 'engraved' ? ` filter="url(#${id}lg)"` : ''}/>`;
+      }
+    }
     let arr = '';
     if (L.arrow !== 'none') {
       const cy = H / 2, edge = Math.max(L.mx, L.holeX);
@@ -285,7 +322,7 @@
       if (L.arrow === 'left' || L.arrow === 'both') arr += `<polygon points="${arrowPoints(edge, L.arrowLen, cy, H, 'left')}" fill="${fg}"/>`;
     }
     const wa = opts.pt ? W * 72 : `${W}in`, ha = opts.pt ? H * 72 : `${H}in`;
-    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${f4(W)} ${f4(H)}" width="${wa}" height="${ha}">${defs ? '<defs>' + defs + '</defs>' : ''}${shape}${txt}${arr}${holes}</svg>`;
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${f4(W)} ${f4(H)}" width="${wa}" height="${ha}">${defs ? '<defs>' + defs + '</defs>' : ''}${shape}${logoSvg}${txt}${arr}${holes}</svg>`;
   }
 
   return { MM, COMBOS, RIVETS, holeDiaOf, comboLabel, RING_BUTTONS, RING_ROUND_MM, RING_PRESETS, TIE_PRESETS, TYPE_NAMES, esc, activeLines, tieSlot, tieSlots, layout, fitProblem, plateSVG };

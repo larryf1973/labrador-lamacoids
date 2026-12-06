@@ -47,6 +47,8 @@ function specRows(it) {
   }
   if (d.type === 'nameplate' || d.type === 'pipe' || (d.type === 'ring' && d.ringShape === 'rect')) rows.push(['Corners', d.radius ? `${frac(d.radius)}" radius` : 'Square']);
   rows.push(['Adhesive', d.adhesive ? 'Adhesive back' : 'None']);
+  if (d.logo) rows.push(['Logo / artwork', `${d.logo.name} - ${d.logoPos} the text, ${{ s: 'small', m: 'medium', l: 'large' }[d.logoSize]}, ${frac(L.logo ? L.logo.w : 0)}" x ${frac(L.logo ? L.logo.h : 0)}"; engraved in the letter colour${d.logo.kind === 'pdf' ? ' (PDF artwork reviewed separately)' : ''}`]);
+  if (d.refPhoto) rows.push(['Reference photo', `${d.refPhoto.name} (supplied to match an existing tag)`]);
   if (d.ref) rows.push(['Your reference', d.ref]);
   rows.push(['Quantity / price', `${d.qty} @ ${money(it.unit)} = ${money(it.line)}   ($${it.ratePerSqIn.toFixed(2)}/sq in)`]);
   return rows;
@@ -56,7 +58,7 @@ function specRows(it) {
  * Proof sheet PDF: cover page (customer, application, order summary) then one section per tag
  * type, each item drawn at actual size (scaled down only if wider than the page) with its specs.
  */
-function buildProofPDF({ brand, quote, evaluated, appRows = [] }) {
+function buildProofPDF({ brand, quote, evaluated, appRows = [], loadUpload = null }) {
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({ size: 'LETTER', margin: 50, bufferPages: true, info: { Title: `Proof ${quote.number}`, Author: brand } });
     const chunks = [];
@@ -134,11 +136,34 @@ function buildProofPDF({ brand, quote, evaluated, appRows = [] }) {
         doc.font('Helvetica-Bold').fontSize(11.5).text(`Item ${n}${d.ref ? ' - ' + d.ref : ''}`, left);
         doc.moveDown(0.3);
         const y = doc.y;
-        SVGtoPDF(doc, engine.plateSVG(d, L, { pt: true }), left, y, { width: L.W * 72 * scale, height: h, preserveAspectRatio: 'xMinYMin meet', fontCallback, assumePt: true });
+        // Logo files PDFKit can draw (PNG, JPG, SVG) are placed over the plate; anything else shows a labelled box.
+        const logoFile = d.logo && L.logo && loadUpload ? loadUpload(d.logo.id) : null;
+        const drawable = logoFile && ['png', 'jpg', 'svg'].includes(logoFile.ext);
+        SVGtoPDF(doc, engine.plateSVG(d, L, { pt: true, logoMode: drawable ? 'none' : 'placeholder' }), left, y, { width: L.W * 72 * scale, height: h, preserveAspectRatio: 'xMinYMin meet', fontCallback, assumePt: true });
+        if (drawable) {
+          const k = 72 * scale, bx = left + L.logo.x * k, by = y + L.logo.y * k, bw = L.logo.w * k, bh = L.logo.h * k;
+          try {
+            if (logoFile.ext === 'svg') {
+              // Show vector art the way it engraves: dark parts in the letter colour, light parts in the face colour.
+              const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+              const fg = rgb(d.fg), bg = rgb(d.bg);
+              const colorCallback = (res) => (res && res[0] ? [(0.2126 * res[0][0] + 0.7152 * res[0][1] + 0.0722 * res[0][2]) < 150 ? fg : bg, res[1]] : res);
+              SVGtoPDF(doc, logoFile.data.toString('utf8'), bx, by, { width: bw, height: bh, preserveAspectRatio: 'xMidYMid meet', colorCallback });
+            }
+            else doc.image(logoFile.data, bx, by, { fit: [bw, bh], align: 'center', valign: 'center' });
+          } catch (e) { doc.rect(bx, by, bw, bh).dash(3, { space: 2 }).stroke(d.fg).undash(); }
+        }
         doc.y = y + h + 4; doc.x = left;
         doc.font('Helvetica-Oblique').fontSize(8).fillColor('#555').text(scale < 1 ? `Drawn at ${Math.round(scale * 100)}% of actual size.` : 'Drawn at actual size (print at 100%, no scaling).');
         doc.fillColor('#000').moveDown(0.3);
         kv(specRows(it));
+        const photo = d.refPhoto && loadUpload ? loadUpload(d.refPhoto.id) : null;
+        if (photo && ['png', 'jpg'].includes(photo.ext)) {
+          ensure(130);
+          doc.font('Helvetica-Oblique').fontSize(8).fillColor('#555').text('Reference photo supplied by customer:', left, doc.y + 4);
+          try { const py = doc.y + 2; doc.image(photo.data, left, py, { fit: [200, 120] }); doc.y = py + 124; } catch (e) { /* unreadable image */ }
+          doc.fillColor('#000');
+        }
         doc.moveDown(0.8);
       });
     });

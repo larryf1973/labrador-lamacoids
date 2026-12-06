@@ -15,7 +15,7 @@ const line = (s, max) => String(s ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').
 const text = (s, max) => String(s ?? '').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, ' ').trim().slice(0, max);
 const publicUser = (u) => u && { email: u.email, name: u.name, company: u.company, phone: u.phone };
 
-function createAccountRouter({ db, cfg, auth, mailer, describeApplication }) {
+function createAccountRouter({ db, cfg, auth, mailer, describeApplication, uploads }) {
   const r = express.Router();
   const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 20, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many attempts. Please wait 15 minutes and try again.' } });
   const { requireUser, requireJson } = auth;
@@ -31,6 +31,7 @@ function createAccountRouter({ db, cfg, auth, mailer, describeApplication }) {
     const email = line(b.email, 160).toLowerCase(), password = String(b.password || '');
     if (!EMAIL_RE.test(email)) return res.status(400).json({ error: 'Enter a valid email address.' });
     if (password.length < 8 || password.length > 200) return res.status(400).json({ error: 'Use a password of at least 8 characters.' });
+    if (b.password2 !== undefined && String(b.password2) !== password) return res.status(400).json({ error: 'The passwords do not match.' });
     if (db.userByEmail(email)) return res.status(409).json({ error: 'An account with this email already exists. Sign in, or use "Forgot password".' });
     const user = db.createUser({ email, name: line(b.name, 120), company: line(b.company, 120), phone: line(b.phone, 40), passHash: hashPassword(password) });
     auth.startSession(res, user.id);
@@ -70,7 +71,7 @@ function createAccountRouter({ db, cfg, auth, mailer, describeApplication }) {
     if (!Array.isArray(raw)) throw new engine.ValidationError('Items must be a list.');
     if (raw.length > cfg.limits.maxItems) throw new engine.ValidationError(`Maximum ${cfg.limits.maxItems} items per job.`);
     return raw.map((it, i) => {
-      try { return engine.sanitizeDesign(it, cfg.limits); } catch (e) { throw new engine.ValidationError(`Item ${i + 1}: ${e.message}`); }
+      try { return engine.sanitizeDesign(it, cfg.limits, { upload: uploads.getRow }); } catch (e) { throw new engine.ValidationError(`Item ${i + 1}: ${e.message}`); }
     });
   }
   function jobFields(b) {
@@ -150,7 +151,7 @@ function createAccountRouter({ db, cfg, auth, mailer, describeApplication }) {
     if (!q) return res.status(404).json({ error: 'No proof for this job yet.' });
     const file = path.join(cfg.dataDir, 'proofs', `${q.number}.pdf`);
     const pdf = fs.existsSync(file) ? fs.readFileSync(file)
-      : await buildProofPDF({ brand: cfg.brand, quote: q, evaluated: engine.evaluate(q.items, cfg.limits), appRows: describeApplication(q.application) });
+      : await buildProofPDF({ brand: cfg.brand, quote: q, evaluated: engine.evaluate(q.items, cfg.limits), appRows: describeApplication(q.application), loadUpload: uploads.load });
     res.type('application/pdf').set('Content-Disposition', `inline; filename="Proof-${q.number}.pdf"`).send(pdf);
   });
   r.get('/jobs/:id/invoices/:inv.pdf', requireUser, async (req, res) => {

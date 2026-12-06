@@ -23,7 +23,25 @@ const oneOf = (v, list, name) => {
 };
 
 /** Whitelist and bound every field of a browser-supplied design. Never trusts client colours, prices or SVG. */
-function sanitizeDesign(raw, limits = DEFAULT_LIMITS) {
+const UPLOAD_ID = /^[0-9a-f]{32}$/;
+const LOGO_KINDS = ['image', 'vector', 'pdf'];
+/** Checks an uploaded-file reference. ctx.upload(id) (optional) confirms the file really exists. */
+function cleanUpload(f, purpose, ctx, label) {
+  if (!f || typeof f !== 'object' || !f.id) return null;
+  if (!UPLOAD_ID.test(String(f.id))) throw new ValidationError(`${label} reference is invalid.`);
+  const row = ctx && ctx.upload ? ctx.upload(f.id) : null;
+  if (ctx && ctx.upload && (!row || row.purpose !== purpose)) throw new ValidationError(`${label} file was not found. Please add it again.`);
+  const out = { id: String(f.id), name: clean(row ? row.name : f.name, 120) || 'file' };
+  if (purpose === 'logo') {
+    out.kind = LOGO_KINDS.includes(f.kind) ? f.kind : 'image';
+    if (row) out.kind = { png: 'image', jpg: 'image', webp: 'image', svg: 'vector', pdf: 'pdf' }[row.ext] || out.kind;
+    const a = parseFloat(f.aspect);
+    out.aspect = Number.isFinite(a) ? Math.min(20, Math.max(0.05, a)) : 2;
+  }
+  return out;
+}
+
+function sanitizeDesign(raw, limits = DEFAULT_LIMITS, ctx = null) {
   if (!raw || typeof raw !== 'object') throw new ValidationError('Invalid design.');
   const d = {};
   d.type = oneOf(raw.type, ['nameplate', 'pipe', 'valve', 'ring'], 'type');
@@ -60,6 +78,10 @@ function sanitizeDesign(raw, limits = DEFAULT_LIMITS) {
   d.vTop = clean(raw.vTop, 30); d.vBot = clean(raw.vBot, 30); d.vNum = clean(raw.vNum, 40);
   d.qty = Math.round(num(raw.qty ?? 1, 1, 10000, 'Quantity'));
   d.ref = clean(raw.ref, 60);
+  d.logo = d.type === 'nameplate' || d.type === 'pipe' ? cleanUpload(raw.logo, 'logo', ctx, 'Logo') : null;
+  d.logoPos = oneOf(raw.logoPos || 'above', ['above', 'below'], 'logo placement');
+  d.logoSize = oneOf(raw.logoSize || 'm', ['s', 'm', 'l'], 'logo size');
+  d.refPhoto = cleanUpload(raw.refPhoto, 'ref', ctx, 'Reference photo');
   if (d.type === 'valve') {
     if (!d.vNum && !d.vTop && !d.vBot) throw new ValidationError('Valve tag needs a number or text.');
     d.lines = [];
@@ -100,10 +122,10 @@ function priceItem(d, L) {
 }
 
 /** Sanitise + lay out + price a list of raw designs. Per-item errors are returned, not thrown. */
-function evaluate(rawItems, limits = DEFAULT_LIMITS) {
+function evaluate(rawItems, limits = DEFAULT_LIMITS, ctx = null) {
   const items = rawItems.map((raw) => {
     try {
-      const design = sanitizeDesign(raw, limits);
+      const design = sanitizeDesign(raw, limits, ctx);
       const L = layout(design);
       const problem = fitProblem(design, L, limits);
       if (problem) return { ok: false, error: problem };

@@ -13,6 +13,7 @@ const { createMailer } = require('./mailer');
 const { createAuth, hashPassword } = require('./auth');
 const { createAccountRouter } = require('./accounts');
 const { createAdminRouter } = require('./admin');
+const { createUploads } = require('./uploads');
 const { esc } = engine;
 
 const NUMBER_RE = /^Q\d{8}-\d{4,}$/;
@@ -125,6 +126,8 @@ function createApp(cfg = baseConfig) {
   const auth = createAuth(db, cfg);
   app.use(auth.loadUser);
   db.purgeSessions();
+  const uploads = createUploads({ db, cfg });
+  app.use('/api', uploads.router);
 
   const estimateLimiter = rateLimit({ windowMs: 60 * 1000, limit: 120, standardHeaders: true, legacyHeaders: false });
   const quoteLimiter = rateLimit({ windowMs: 60 * 60 * 1000, limit: cfg.quoteRateLimitPerHour, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many quote requests. Please try again later.' } });
@@ -156,7 +159,7 @@ function createApp(cfg = baseConfig) {
     if (!Array.isArray(b.items) || !b.items.length) return res.status(400).json({ error: 'Add at least one item.' });
     if (b.items.length > cfg.limits.maxItems) return res.status(400).json({ error: `Maximum ${cfg.limits.maxItems} items per quote.` });
 
-    const ev = engine.evaluate(b.items, cfg.limits);
+    const ev = engine.evaluate(b.items, cfg.limits, { upload: uploads.getRow });
     const bad = ev.items.findIndex((i) => !i.ok);
     if (bad >= 0) return res.status(422).json({ error: `Item ${bad + 1}: ${ev.items[bad].error}` });
 
@@ -174,9 +177,16 @@ function createApp(cfg = baseConfig) {
     const quote = db.byNumber(rec.number);
     let emailed = false;
     try {
-      const pdf = await buildProofPDF({ brand: cfg.brand, quote, evaluated: ev, appRows: describeApplication(quote.application) });
+      const pdf = await buildProofPDF({ brand: cfg.brand, quote, evaluated: ev, appRows: describeApplication(quote.application), loadUpload: uploads.load });
       fs.writeFileSync(path.join(proofDir, `${quote.number}.pdf`), pdf);
-      const r = await mailer.sendQuoteEmails({ quote, token: rec.token, pdf, evaluated: ev, appRows: describeApplication(quote.application) });
+      // Customer artwork and reference photos go to the shop with the quote (each file once).
+      const seen = new Set(), files = [];
+      ev.items.forEach((it, i) => [['logo', it.design.logo], ['photo', it.design.refPhoto]].forEach(([what, f]) => {
+        if (!f || seen.has(f.id)) return; seen.add(f.id);
+        const up = uploads.load(f.id);
+        if (up) files.push({ filename: `item${i + 1}-${what}-${up.name}`.replace(/[^\w.\- ]/g, '_'), content: up.data, contentType: up.mime });
+      }));
+      const r = await mailer.sendQuoteEmails({ quote, token: rec.token, pdf, evaluated: ev, appRows: describeApplication(quote.application), extraAttachments: files });
       emailed = r.customer;
       db.addEvent(quote.number, `Proof sheet emailed${r.customer ? ' to customer' : ''}${r.shop ? ' and shop' : ''}`, { byAdmin: false, emailed: r.customer });
     } catch (e) {
@@ -205,7 +215,7 @@ function createApp(cfg = baseConfig) {
   });
 
   // ---- Customer accounts and jobs -----------------------------------------------------------------
-  app.use('/api', createAccountRouter({ db, cfg, auth, mailer, describeApplication }));
+  app.use('/api', createAccountRouter({ db, cfg, auth, mailer, describeApplication, uploads }));
 
   // ---- Password reset pages (linked from the reset email) ------------------------------------------
   app.get('/reset/:token', (req, res) => {
@@ -225,7 +235,7 @@ function createApp(cfg = baseConfig) {
   });
 
   // ---- Back office ---------------------------------------------------------------------------------
-  app.use('/admin', createAdminRouter({ db, cfg, mailer, describeApplication }));
+  app.use('/admin', createAdminRouter({ db, cfg, mailer, describeApplication, uploads }));
 
   app.use(express.static(path.join(__dirname, '..', 'public')));
   app.use((err, req, res, next) => {                                 // JSON parse errors etc.

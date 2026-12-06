@@ -54,6 +54,7 @@ const DEFAULT = {
   ringShape: 'round', button: 22, ringMM: 60, keyed: false, rTop: 'START', rBot: '',
   thick: 0.0625, mount: 'holes', holes: 2, rivet: '0.125', holeDia: 0.1875, inset: 0.25, tieW: 0.19, tieT: 0.05, adhesive: false, radius: 0,
   shape: 'round', dia: 1.5, vTop: '', vBot: '', vPrefix: 'V-', vStart: 101, vEnd: 101, vDigits: 3, vNum: '',
+  logo: null, logoPos: 'above', logoSize: 'm', refPhoto: null,
   qty: 1, ref: ''
 };
 let state = clone(DEFAULT);
@@ -206,6 +207,9 @@ function syncVisibility() {
   $('rowRingRound').classList.toggle('hide', !ring || state.ringShape !== 'round');
   $('rowRingRect').classList.toggle('hide', !ring || state.ringShape !== 'rect');
   $('lblMount').classList.toggle('hide', ring);
+  $('rowLogoOpts').classList.toggle('hide', !state.logo);
+  showFileChip('logoInfo', state.logo, 'logo');
+  showFileChip('refInfo', state.refPhoto, 'refPhoto');
   $('rowHole').classList.toggle('hide', ring || (state.mount !== 'holes' && state.mount !== 'rivets'));
   $('lblHoleDia').classList.toggle('hide', state.mount !== 'holes');
   $('lblRivet').classList.toggle('hide', state.mount !== 'rivets');
@@ -351,7 +355,8 @@ function describe(d) {
   const n = d.type === 'valve' ? 1 : d.holes;
   const mount = d.type === 'ring' ? '' : d.mount === 'tie' ? `tie-wrap slots (${fmtLen(d.tieW)} tie)` : d.mount === 'holes' ? `${n} screw hole${n > 1 ? 's' : ''}`
     : d.mount === 'rivets' ? `${n} rivet hole${n > 1 ? 's' : ''} (${(G.RIVETS[d.rivet] || {}).label || ''})` : 'no holes';
-  return { L, txt, col, kind, mount, size: fmtSize(L.W, L.H), thick: d.thick === 0.0625 ? '1/16"' : '1/8"' };
+  const extras = [d.logo && (d.type === 'nameplate' || d.type === 'pipe') ? `logo ${d.logoPos} text` : '', d.refPhoto ? 'reference photo' : ''].filter(Boolean).join(' · ');
+  return { L, txt, col, kind, mount, extras, size: fmtSize(L.W, L.H), thick: d.thick === 0.0625 ? '1/16"' : '1/8"' };
 }
 function renderList(skipFetch) {
   const has = items.length > 0;
@@ -360,7 +365,7 @@ function renderList(skipFetch) {
   $('totRow').classList.toggle('hide', !has);
   $('listBody').innerHTML = items.map((it) => {
     const info = describe(it.d);
-    const opts = [info.size, info.thick, info.col, info.mount, it.d.adhesive ? 'adhesive' : ''].filter(Boolean).join(' · ');
+    const opts = [info.size, info.thick, info.col, info.mount, it.d.adhesive ? 'adhesive' : '', info.extras].filter(Boolean).join(' · ');
     return `<tr>
       <td class="thumb">${plateSVG(it.d, info.L)}</td>
       <td><b>${esc(info.kind)}</b><br>${esc(info.txt)}<br><span class="note">${esc(opts)}${it.d.ref ? '<br>Ref: ' + esc(it.d.ref) : ''}</span></td>
@@ -523,6 +528,65 @@ async function submitQuote(e) {
 }
 
 /* ===================================================================
+   FILE UPLOADS (logo / artwork, reference photo)
+   =================================================================== */
+async function fileAspect(file) {
+  const isSvg = /svg/i.test(file.type) || /\.svg$/i.test(file.name);
+  if (isSvg) {
+    const t = await file.text();
+    const vb = /viewBox\s*=\s*["']\s*[-\d.]+[\s,]+[-\d.]+[\s,]+([\d.]+)[\s,]+([\d.]+)/i.exec(t);
+    if (vb && +vb[2] > 0) return +vb[1] / +vb[2];
+    const w = /<svg[^>]*\swidth\s*=\s*["']([\d.]+)/i.exec(t), h = /<svg[^>]*\sheight\s*=\s*["']([\d.]+)/i.exec(t);
+    return w && h && +h[1] > 0 ? +w[1] / +h[1] : 1;
+  }
+  if (/pdf/i.test(file.type) || /\.pdf$/i.test(file.name)) return 2;
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => { URL.revokeObjectURL(url); resolve(img.naturalHeight ? img.naturalWidth / img.naturalHeight : 1); };
+    img.onerror = () => { URL.revokeObjectURL(url); resolve(1); };
+    img.src = url;
+  });
+}
+async function uploadFile(file, purpose) {
+  if (file.size > 10 * 1024 * 1024) throw new Error('That file is larger than 10 MB.');
+  const r = await fetch(`/api/uploads?purpose=${purpose}`, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': file.type || 'application/octet-stream', 'X-File-Name': encodeURIComponent(file.name) }, body: file });
+  let out = {};
+  try { out = await r.json(); } catch (e) { /* not JSON */ }
+  if (!r.ok) throw new Error(out.error || (r.status === 413 ? 'That file is larger than 10 MB.' : `Upload failed (${r.status}).`));
+  return out;
+}
+function showFileChip(elId, f, key, error) {
+  const el = $(elId);
+  if (!f && !error) { el.classList.add('hide'); el.innerHTML = ''; return; }
+  el.classList.remove('hide');
+  if (error) { el.innerHTML = `<span class="err">${esc(error)}</span>`; return; }
+  const previewable = f.kind === 'image' || f.kind === 'vector' || (key === 'refPhoto' && !/\.heic$/i.test(f.name));
+  el.innerHTML = `${previewable ? `<img src="/api/uploads/${esc(f.id)}" alt="">` : `<span class="ic">${esc((f.name.split('.').pop() || 'FILE').toUpperCase())}</span>`}
+    <span class="nm" title="${esc(f.name)}">${esc(f.name)}</span><button type="button" class="sm" data-rmfile="${key}">Remove</button>`;
+  el.querySelector('[data-rmfile]').addEventListener('click', () => { state[key] = null; syncForm(); render(); });
+}
+function setupDrop(dropId, inputId, purpose, key, chipId) {
+  const drop = $(dropId), input = $(inputId);
+  const take = async (file) => {
+    if (!file) return;
+    drop.classList.add('busy');
+    try {
+      const aspect = purpose === 'logo' ? await fileAspect(file) : undefined;
+      const up = await uploadFile(file, purpose);
+      state[key] = purpose === 'logo' ? { id: up.id, name: up.name, kind: up.kind, aspect } : { id: up.id, name: up.name };
+      syncForm(); render();
+    } catch (err) { showFileChip(chipId, null, key, err.message); }
+    finally { drop.classList.remove('busy'); input.value = ''; }
+  };
+  drop.addEventListener('click', () => input.click());
+  drop.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click(); } });
+  input.addEventListener('change', () => take(input.files[0]));
+  ['dragenter', 'dragover'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('over'); }));
+  ['dragleave', 'drop'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove('over'); }));
+  drop.addEventListener('drop', (e) => take(e.dataTransfer.files[0]));
+}
+
+/* ===================================================================
    INIT
    =================================================================== */
 function init() {
@@ -533,6 +597,10 @@ function init() {
   $('btnCancelEdit').addEventListener('click', () => { editId = null; state = clone(DEFAULT); syncForm(); render(); });
   $('btnReset').addEventListener('click', () => { editId = null; state = clone(DEFAULT); syncForm(); render(); $('warn').textContent = ''; });
   $('btnClear').addEventListener('click', () => { if (items.length && confirm('Remove all items from the list?')) { items = []; saveItems(); renderList(); } });
+  setupDrop('logoDrop', 'logoFile', 'logo', 'logo', 'logoInfo');
+  setupDrop('refDrop', 'refFile', 'ref', 'refPhoto', 'refInfo');
+  // Dropping a file anywhere else on the page shouldn't navigate away from the design.
+  ['dragover', 'drop'].forEach((ev) => window.addEventListener(ev, (e) => { if (!e.target.closest || !e.target.closest('.drop')) e.preventDefault(); }));
   $('unitsMM').addEventListener('change', () => { units = $('unitsMM').checked ? 'mm' : 'in'; applyUnits(); });
   $('btnProof').addEventListener('click', proofSheet);
   $('btnExport').addEventListener('click', exportCSV);

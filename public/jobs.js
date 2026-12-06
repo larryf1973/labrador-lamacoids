@@ -55,7 +55,8 @@ function signInDialog(mode = 'signin', note = '', then = null) {
       ${mode === 'register' ? `<div class="row"><label>Name<input id="aName" autocomplete="name" maxlength="120"></label><label>Company<input id="aCompany" autocomplete="organization" maxlength="120"></label></div>
         <div class="row"><label>Phone<input id="aPhone" type="tel" autocomplete="tel" maxlength="40"></label></div>` : ''}
       <div class="row"><label>Email<input id="aEmail" type="email" autocomplete="email" required maxlength="160"></label></div>
-      ${mode !== 'forgot' ? `<div class="row"><label>Password${mode === 'register' ? ' (8+ characters)' : ''}<input id="aPass" type="password" autocomplete="${mode === 'register' ? 'new-password' : 'current-password'}" required minlength="8"></label></div>` : ''}
+      ${mode !== 'forgot' ? `<div class="row"><label>Password${mode === 'register' ? ' (8+ characters)' : ''}<input id="aPass" type="password" autocomplete="${mode === 'register' ? 'new-password' : 'current-password'}" required minlength="8"></label>
+        ${mode === 'register' ? '<label>Confirm password<input id="aPass2" type="password" autocomplete="new-password" required minlength="8"></label>' : ''}</div>` : ''}
       <div class="msg"></div>
       <div class="acts">
         ${mode === 'signin' ? '<button type="button" class="lnk" data-mode="forgot">Forgot password?</button><button type="button" class="lnk" data-mode="register">Create an account</button>' : '<button type="button" class="lnk" data-mode="signin">Back to sign in</button>'}
@@ -71,7 +72,11 @@ function signInDialog(mode = 'signin', note = '', then = null) {
     try {
       if (mode === 'forgot') { const r = await api('POST', '/account/forgot', { email: v('aEmail') }); dlgMsg(root, r.message, true); return; }
       const body = { email: v('aEmail'), password: root.querySelector('#aPass').value };
-      if (mode === 'register') Object.assign(body, { name: v('aName'), company: v('aCompany'), phone: v('aPhone') });
+      if (mode === 'register') {
+        if (body.password.length < 8) return dlgMsg(root, 'Use a password of at least 8 characters.');
+        if (body.password !== root.querySelector('#aPass2').value) { root.querySelector('#aPass2').focus(); return dlgMsg(root, 'The passwords do not match. Please type them again.'); }
+        Object.assign(body, { password2: root.querySelector('#aPass2').value, name: v('aName'), company: v('aCompany'), phone: v('aPhone') });
+      }
       me = (await api('POST', mode === 'register' ? '/account/register' : '/account/login', body)).user;
       updateAccountBtn(); prefillQuoteForm(); closeDialog();
       if (then) then();

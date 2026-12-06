@@ -48,7 +48,7 @@ button.pri{background:var(--blue);border-color:var(--blue);color:#fff;font-weigh
 .err{background:#fdecea;color:#b3261e}.chk{display:flex;gap:6px;align-items:center;color:var(--ink);font-size:14px}.chk input{width:auto}
 .stat{font-size:22px;font-weight:700}`;
 
-function createAdminRouter({ db, cfg, mailer, describeApplication }) {
+function createAdminRouter({ db, cfg, mailer, describeApplication, uploads }) {
   const r = express.Router();
   const proofDir = path.join(cfg.dataDir, 'proofs');
   const sha = (s) => crypto.createHash('sha256').update(String(s)).digest();
@@ -128,7 +128,7 @@ function createAdminRouter({ db, cfg, mailer, describeApplication }) {
   r.get('/quotes/:number/proof.pdf', async (req, res) => {
     const q = getQuote(req, res); if (!q) return;
     const file = path.join(proofDir, `${q.number}.pdf`);
-    const pdf = fs.existsSync(file) ? fs.readFileSync(file) : await buildProofPDF({ brand: cfg.brand, quote: q, evaluated: engine.evaluate(q.items, cfg.limits), appRows: describeApplication(q.application) });
+    const pdf = fs.existsSync(file) ? fs.readFileSync(file) : await buildProofPDF({ brand: cfg.brand, quote: q, evaluated: engine.evaluate(q.items, cfg.limits), appRows: describeApplication(q.application), loadUpload: uploads.load });
     res.type('application/pdf').send(pdf);
   });
 
@@ -140,7 +140,7 @@ function createAdminRouter({ db, cfg, mailer, describeApplication }) {
     const user = q.user_id ? db.userById(q.user_id) : null;
     const items = ev.items.map((it, i) => it.ok ? `<tr><td class="thumb">${engine.plateSVG(it.design, it.L)}</td>
       <td><b>${i + 1}. ${esc(engine.TYPE_NAMES[it.design.type])}</b><br>${esc(engine.activeLines(it.design).map((l) => l.text).join(' / '))}
-      <br><span class="mut">${it.L.W.toFixed(3)}" x ${it.L.H.toFixed(3)}" · ${it.design.thick === 0.125 ? '1/8"' : '1/16"'} · ${esc(engine.geo.comboLabel(it.design.combo))}${it.design.ref ? ' · ref ' + esc(it.design.ref) : ''}</span></td>
+      <br><span class="mut">${it.L.W.toFixed(3)}" x ${it.L.H.toFixed(3)}" · ${it.design.thick === 0.125 ? '1/8"' : '1/16"'} · ${esc(engine.geo.comboLabel(it.design.combo))}${it.design.ref ? ' · ref ' + esc(it.design.ref) : ''}</span>${it.design.logo ? `<br>Logo: <a href="/api/uploads/${esc(it.design.logo.id)}" target="_blank" rel="noopener">${esc(it.design.logo.name)}</a> (${esc(it.design.logoPos)} text)` : ''}${it.design.refPhoto ? `<br>Reference photo: <a href="/api/uploads/${esc(it.design.refPhoto.id)}" target="_blank" rel="noopener">${esc(it.design.refPhoto.name)}</a>` : ''}</td>
       <td class="r">${it.design.qty}</td><td class="r">${money(it.unit)}</td><td class="r">${money(it.line)}</td></tr>` : `<tr><td colspan="5" class="err">Item ${i + 1}: ${esc(it.error)}</td></tr>`).join('');
     const invoices = db.invoicesForQuote(q.number).map((inv) => `<tr><td><a href="/admin/invoices/${esc(inv.number)}.pdf" target="_blank">${esc(inv.number)}</a></td><td>${esc(inv.created_at.slice(0, 10))}</td>
       <td class="r">${money(inv.total)}</td><td>${pill(inv.status)}${inv.emailed_at ? ` <span class="mut">emailed ${esc(inv.emailed_at.slice(0, 10))}</span>` : ''}</td><td>

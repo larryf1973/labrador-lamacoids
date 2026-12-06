@@ -87,3 +87,30 @@ dialog::backdrop{background:rgba(20,30,40,.45)}
 .dlg table{font-size:13.5px}.dlg .kv td:first-child{color:var(--mut);width:38%}
 .dlg .msg{margin-top:8px}.joblist td{vertical-align:middle}.joblist tr.cur{background:#f0f7f2}
 .tabs2{display:flex;gap:6px;margin-bottom:10px}.tabs2 button.on{background:var(--lab-green);border-color:var(--lab-green);color:#fff}
+
+/* ---- auto-numbered design steps (hidden cards are skipped) ---- */
+#controls{counter-reset:step}
+#controls .card:not(.hide) h2.step::before{counter-increment:step;content:counter(step) " · "}
+.card h2 .opt{font-weight:400;text-transform:none;letter-spacing:0;color:var(--mut)}
+.cardhead{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.cardhead h2{margin:0}
+.subhead{font-weight:600;font-size:13.5px;margin:2px 0 6px}
+.pipebox{border-bottom:1px dashed var(--line);padding-bottom:10px;margin-bottom:10px}
+
+/* ---- drag-and-drop file zones ---- */
+.drop{border:2px dashed #b9c6d3;border-radius:8px;padding:14px;text-align:center;cursor:pointer;background:#f8fafc;display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--ink)}
+.drop.small{padding:10px;font-size:13px}
+.drop:hover,.drop:focus-visible{border-color:var(--lab-blue);background:#eef6fb;outline:none}
+.drop.over{border-color:var(--lab-green);background:#eaf7ef}
+.drop.busy{opacity:.6;pointer-events:none}
+.filechip{display:flex;align-items:center;gap:10px;margin-top:8px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:#fff;font-size:13px}
+.filechip img{width:56px;height:40px;object-fit:contain;background:repeating-conic-gradient(#eceff3 0 25%,#fff 0 50%) 0 0/10px 10px;border-radius:4px}
+.filechip .ic{width:56px;height:40px;display:flex;align-items:center;justify-content:center;background:#eef3f8;border-radius:4px;font-weight:700;font-size:11px;color:var(--lab-blue)}
+.filechip .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.filechip .err{color:var(--bad)}
+.refbox{margin:12px 0 4px;padding-top:10px;border-top:1px dashed var(--line)}
+
+/* ---- preview column stays in view; it scrolls on its own when the pointer is over it ---- */
+@media (min-width:901px){
+  #side{position:sticky;top:10px;max-height:calc(100vh - 20px);overflow-y:auto;overscroll-behavior:contain;padding-right:4px;scrollbar-gutter:stable}
+}

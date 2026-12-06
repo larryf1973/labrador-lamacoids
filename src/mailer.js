@@ -43,7 +43,7 @@ function createMailer(cfg) {
     return info;
   }
 
-  async function sendQuoteEmails({ quote, token, pdf, evaluated, appRows = [] }) {
+  async function sendQuoteEmails({ quote, token, pdf, evaluated, appRows = [], extraAttachments = [] }) {
     const approveUrl = `${cfg.baseUrl}/approve/${token}`;
     const c = quote.customer;
     const attachment = { filename: `Proof-${quote.number}.pdf`, content: pdf, contentType: 'application/pdf' };
@@ -53,7 +53,7 @@ function createMailer(cfg) {
 
     // Shop copy first: you always hear about a request even if the customer's address bounces.
     if (cfg.shopEmail) {
-      const itemsTxt = evaluated.items.map((it, i) => `${i + 1}. ${TYPE_NAMES[it.design.type]} ${it.L.W.toFixed(3)}" x ${it.L.H.toFixed(3)}" qty ${it.design.qty} @ ${money(it.unit)} = ${money(it.line)}${it.design.ref ? ' (ref ' + it.design.ref + ')' : ''}`).join('\n');
+      const itemsTxt = evaluated.items.map((it, i) => `${i + 1}. ${TYPE_NAMES[it.design.type]} ${it.L.W.toFixed(3)}" x ${it.L.H.toFixed(3)}" qty ${it.design.qty} @ ${money(it.unit)} = ${money(it.line)}${it.design.ref ? ' (ref ' + it.design.ref + ')' : ''}${it.design.logo ? ' [logo attached]' : ''}${it.design.refPhoto ? ' [reference photo attached]' : ''}`).join('\n');
       const appTxt = appRows.map(([k, v]) => `${k}: ${v}`).join('\n');
       const d = quote.delivery;
       const delivTxt = d.method === 'ship' ? `Ship to: ${d.name || c.name}, ${d.street}, ${d.city} ${d.province} ${d.postal}` : 'Pickup';
@@ -64,7 +64,7 @@ function createMailer(cfg) {
         html: `<h2>Quote ${esc(quote.number)}</h2><p><b>${esc(c.name)}</b>${c.company ? ', ' + esc(c.company) : ''}<br>${esc(c.email)} ${esc(c.phone || '')}<br>PO: ${esc(c.po || '-')}<br>${esc(delivTxt)}</p>
 <h3>Application</h3><table cellpadding="4">${appRows.map(([k, v]) => `<tr><td><b>${esc(k)}</b></td><td>${esc(v)}</td></tr>`).join('')}</table>
 <h3>Items</h3><pre>${esc(itemsTxt)}</pre><p><b>Estimated subtotal: ${esc(total)}</b> (before HST and shipping)</p><p>Notes: ${esc(c.notes || '-')}</p>`,
-        attachments: [attachment, { filename: `${quote.number}.json`, content: Buffer.from(JSON.stringify(quote, null, 2)), contentType: 'application/json' }]
+        attachments: [attachment, { filename: `${quote.number}.json`, content: Buffer.from(JSON.stringify(quote, null, 2)), contentType: 'application/json' }, ...extraAttachments]
       });
       results.shop = true;
     }

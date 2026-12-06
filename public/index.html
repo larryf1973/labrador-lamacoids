@@ -16,11 +16,6 @@
     <span class="tag">Lamacoid designer &amp; quote request · Made in Labrador</span>
   </div>
   <span class="sp"></span>
-  <div class="units" role="group" aria-label="Units">
-    <span id="uIn" class="on">inches</span>
-    <label class="switch"><input type="checkbox" id="unitsMM" aria-label="Show dimensions in millimetres"><span class="knob"></span></label>
-    <span id="uMM">mm</span>
-  </div>
   <button id="btnAccount" class="acct">Sign in</button>
 </header>
 
@@ -47,7 +42,7 @@
 <!-- ============ DESIGN CONTROLS ============ -->
 <section id="controls">
   <div class="card">
-    <h2>1 · What are you making?</h2>
+    <h2 class="step">What are you making?</h2>
     <div class="tabs">
       <label><input type="radio" name="type" value="nameplate" data-k="type">Panel tag / nameplate</label>
       <label><input type="radio" name="type" value="pipe" data-k="type">Pipe tag</label>
@@ -56,76 +51,14 @@
     </div>
   </div>
 
-  <div class="card only" data-only="pipe">
-    <h2>Pipe contents colour</h2>
-    <label class="note" style="display:block">Colour class
-      <select id="pipeClass" data-k="pipeClass"></select>
-    </label>
-    <div class="row" style="margin-top:10px">
-      <label>Flow arrow
-        <select data-k="arrow">
-          <option value="none">None</option><option value="right">Right →</option>
-          <option value="left">← Left</option><option value="both">← Both →</option>
-        </select>
-      </label>
-    </div>
-    <p class="note">Picking a class sets the laminate colour below. Confirm colours, letter heights and arrow rules against the standard your site follows (for example CGSB 24.3 or ASME A13.1).</p>
-  </div>
-
-  <div class="card only" data-only="nameplate,pipe">
-    <h2>2 · Text</h2>
-    <div class="lines" id="lines"></div>
-    <button id="addLine" class="sm">+ Line</button>
-    <div class="row" style="margin-top:12px">
-      <label>Font <select id="font" data-k="font"></select></label>
-      <label>Alignment
-        <select data-k="align"><option value="center">Centre</option><option value="left">Left</option><option value="right">Right</option></select>
-      </label>
-    </div>
-    <label class="inline"><input type="checkbox" data-k="caps"> All capitals</label>
-  </div>
-
-  <div class="card only" data-only="valve">
-    <h2>2 · Valve numbers</h2>
-    <div class="row">
-      <label>Top text<input type="text" data-k="vTop" maxlength="30"></label>
-      <label>Bottom text<input type="text" data-k="vBot" maxlength="30"></label>
-    </div>
-    <div class="row">
-      <label>Prefix<input type="text" data-k="vPrefix" maxlength="10"></label>
-      <label>Start number<input type="number" data-k="vStart" data-num min="0" step="1"></label>
-      <label>End number<input type="number" data-k="vEnd" data-num min="0" step="1"></label>
-      <label>Min. digits<input type="number" data-k="vDigits" data-num min="1" max="6" step="1"></label>
-    </div>
-    <div class="row">
-      <label>Font <select id="font2" data-k="font"></select></label>
-    </div>
-    <p class="note" id="valveRun"></p>
-  </div>
-
-  <div class="card only" data-only="ring">
-    <h2>2 · Ring tag text</h2>
-    <p class="note">For push-buttons, selector switches and pilot lights. On round tags the text curves around the button.</p>
-    <div class="row">
-      <label>Above the button
-        <select id="presetTop" class="preset"></select>
-        <input type="text" data-k="rTop" maxlength="30" placeholder="Pick above or type your own">
-      </label>
-    </div>
-    <div class="row">
-      <label>Below the button (optional)
-        <select id="presetBot" class="preset"></select>
-        <input type="text" data-k="rBot" maxlength="30" placeholder="Leave blank for none">
-      </label>
-    </div>
-    <div class="row">
-      <label>Font <select id="font3" data-k="font"></select></label>
-    </div>
-    <label class="inline"><input type="checkbox" data-k="caps"> All capitals</label>
-  </div>
-
   <div class="card">
-    <h2>3 · Size</h2>
+    <div class="cardhead"><h2 class="step">Size</h2>
+      <div class="units" role="group" aria-label="Units">
+        <span id="uIn" class="on">inches</span>
+        <label class="switch"><input type="checkbox" id="unitsMM" aria-label="Show dimensions in millimetres"><span class="knob"></span></label>
+        <span id="uMM">mm</span>
+      </div>
+    </div>
     <div class="row only" data-only="nameplate,pipe">
       <label>Size by
         <select data-k="sizeBy"><option value="plate">Plate size (letters auto-fit)</option><option value="letter">Letter height (plate grows to fit)</option></select>
@@ -175,15 +108,101 @@
   </div>
 
   <div class="card">
-    <h2>4 · Colour</h2>
+    <h2 class="step">Colour</h2>
+    <div class="only pipebox" data-only="pipe">
+      <div class="subhead">Pipe contents &amp; flow arrow</div>
+    <label class="note" style="display:block">Colour class
+      <select id="pipeClass" data-k="pipeClass"></select>
+    </label>
+    <div class="row" style="margin-top:10px">
+      <label>Flow arrow
+        <select data-k="arrow">
+          <option value="none">None</option><option value="right">Right →</option>
+          <option value="left">← Left</option><option value="both">← Both →</option>
+        </select>
+      </label>
+    </div>
+    <p class="note">Picking a class sets the laminate colour. Confirm colours, letter heights and arrow rules against the standard your site follows (for example CGSB 24.3 or ASME A13.1).</p>
+      </div>
     <div class="row">
       <div class="swatches" id="swatches" role="radiogroup" aria-label="Laminate colour"></div>
     </div>
     <p class="note">Standard industrial colours, stocked in 1/16" and 1/8". Need a colour not listed? Ask in the notes.</p>
   </div>
 
+  <div class="card only" data-only="nameplate,pipe">
+    <h2 class="step">Text</h2>
+    <div class="lines" id="lines"></div>
+    <button id="addLine" class="sm">+ Line</button>
+    <div class="row" style="margin-top:12px">
+      <label>Font <select id="font" data-k="font"></select></label>
+      <label>Alignment
+        <select data-k="align"><option value="center">Centre</option><option value="left">Left</option><option value="right">Right</option></select>
+      </label>
+    </div>
+    <label class="inline"><input type="checkbox" data-k="caps"> All capitals</label>
+  </div>
+
+  <div class="card only" data-only="valve">
+    <h2 class="step">Valve numbers</h2>
+    <div class="row">
+      <label>Top text<input type="text" data-k="vTop" maxlength="30"></label>
+      <label>Bottom text<input type="text" data-k="vBot" maxlength="30"></label>
+    </div>
+    <div class="row">
+      <label>Prefix<input type="text" data-k="vPrefix" maxlength="10"></label>
+      <label>Start number<input type="number" data-k="vStart" data-num min="0" step="1"></label>
+      <label>End number<input type="number" data-k="vEnd" data-num min="0" step="1"></label>
+      <label>Min. digits<input type="number" data-k="vDigits" data-num min="1" max="6" step="1"></label>
+    </div>
+    <div class="row">
+      <label>Font <select id="font2" data-k="font"></select></label>
+    </div>
+    <p class="note" id="valveRun"></p>
+  </div>
+
+  <div class="card only" data-only="ring">
+    <h2 class="step">Ring tag text</h2>
+    <p class="note">For push-buttons, selector switches and pilot lights. On round tags the text curves around the button.</p>
+    <div class="row">
+      <label>Above the button
+        <select id="presetTop" class="preset"></select>
+        <input type="text" data-k="rTop" maxlength="30" placeholder="Pick above or type your own">
+      </label>
+    </div>
+    <div class="row">
+      <label>Below the button (optional)
+        <select id="presetBot" class="preset"></select>
+        <input type="text" data-k="rBot" maxlength="30" placeholder="Leave blank for none">
+      </label>
+    </div>
+    <div class="row">
+      <label>Font <select id="font3" data-k="font"></select></label>
+    </div>
+    <label class="inline"><input type="checkbox" data-k="caps"> All capitals</label>
+  </div>
+
+  <div class="card only" data-only="nameplate,pipe" id="logoCard">
+    <h2 class="step">Logo or artwork <span class="opt">(optional)</span></h2>
+    <div class="drop" id="logoDrop" tabindex="0" role="button" aria-label="Add a logo or artwork file">
+      <input type="file" id="logoFile" accept=".svg,.pdf,.png,.jpg,.jpeg,.webp,image/svg+xml,application/pdf,image/png,image/jpeg,image/webp" hidden>
+      <span><b>Drag a logo or artwork file here</b> or <u>click to choose a file</u></span>
+      <span class="note">SVG or PDF vector art engraves sharpest. PNG and JPG are fine for a first look. Up to 10 MB.</span>
+    </div>
+    <div class="filechip hide" id="logoInfo"></div>
+    <div class="row hide" id="rowLogoOpts" style="margin-top:10px">
+      <label>Placement
+        <select data-k="logoPos"><option value="above">Above the text</option><option value="below">Below the text</option></select>
+      </label>
+      <label>Logo size
+        <select data-k="logoSize"><option value="s">Small</option><option value="m">Medium</option><option value="l">Large</option></select>
+      </label>
+    </div>
+    <p class="note">The preview shows the logo as it will engrave: one colour, the letter colour. We confirm artwork on your proof.</p>
+  </div>
+
   <div class="card">
-    <h2>5 · Finish</h2>
+    <h2 class="step">Options</h2>
     <div class="row">
       <label>Thickness
         <select data-k="thick" data-num id="thickSel"><option value="0.0625">1/16"</option><option value="0.125">1/8"</option></select>
@@ -218,6 +237,15 @@
       <p class="note" id="tieNote"></p>
     </div>
     <label class="inline" style="margin-top:6px"><input type="checkbox" data-k="adhesive"> Adhesive back <span id="adhRate"></span></label>
+    <div class="refbox">
+      <div class="subhead">Matching an existing tag? <span class="note">(optional)</span></div>
+      <div class="drop small" id="refDrop" tabindex="0" role="button" aria-label="Add a photo of the existing tag">
+        <input type="file" id="refFile" accept="image/jpeg,image/png,image/webp,image/heic,.heic,.jpg,.jpeg,.png,.webp" hidden>
+        <span><b>Drop a photo of the existing tag here</b> or <u>click to choose one</u></span>
+        <span class="note">JPG, PNG, WEBP or HEIC, up to 10 MB</span>
+      </div>
+      <div class="filechip hide" id="refInfo"></div>
+    </div>
     <p class="note">Price: <span id="rateText">per square inch of engraved laminate</span>, based on the overall width × height. Holes, rivet holes, tie-wrap slots and radius corners are included at no charge.</p>
   </div>
 
@@ -236,7 +264,7 @@
 </section>
 
 <!-- ============ PREVIEW + ORDER + QUOTE ============ -->
-<section>
+<section id="side">
   <div class="card">
     <h2>Preview</h2>
     <div class="row" style="margin-bottom:8px">

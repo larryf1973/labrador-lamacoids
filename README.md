@@ -11,8 +11,10 @@ Website at **labrador-lamacoids.biglandventures.ca**. Customers design lamacoid 
   - valve tags: round, square or octagon, numbered as a series from a start number to an end number
   - ring tags for 22 mm and 30 mm push-buttons and pilot lights. Round ring tags come in 60 mm or 90 mm with curved text; rectangular ones have straight text. The button hole can be plain or keyed, and there are quick-pick legends (START, STOP, RESET, …).
 - **Mounting:** screw holes, rivet holes (3/32" to 3/16" rivets, drilled to the usual clearance sizes), tie-wrap slots (the customer enters the tie width and thickness, and slot clearance is added automatically), or none.
+- **Logo or artwork** (panel and pipe tags): customers drag a file onto the page or click to choose one (SVG, PDF, PNG, JPG or WEBP, up to 10 MB). They place it above or below the text, small, medium or large. The preview shows it in the letter colour, as it will engrave. The proof sheet draws PNG, JPG and SVG artwork; PDF artwork shows as a labelled box.
+- **Reference photo:** on any tag, customers can add a photo of an existing tag they want copied (JPG, PNG, WEBP or HEIC). It goes on the proof sheet. The logo and photo files are attached to your quote email, and linked from the order page in the back office.
 - **Colour swatches:** customers click a sample showing the letter colour on the face colour (Black on White, White on Black, Black on Yellow, and so on).
-- **Inches or millimetres:** a switch at the top shows every size and input in the customer's choice of unit. Prices stay per square inch.
+- **Inches or millimetres:** a switch at the top of the Size section shows every size and input in the customer's choice of unit. Prices stay per square inch.
 - **Customer accounts:** one account per email address, with a password and a "Forgot password" email link. The **New job / Open job / Edit job / Job details / Save job** buttons save tag lists, reopen them, and show pending and past orders with their status, price, tracking, proof and invoices. **Reorder** copies a past job. A submitted job keeps its tags exactly as quoted; changes go into a copy.
 - **Materials:** 1/16" and 1/8" two-ply laminate in six colour pairs: White/Black, Black/White, Red/White, Yellow/Black, Blue/White and Green/White. No bevelled edges.
 - **Live price** as the customer designs. Pricing runs on the server only (`src/pricing.json`):
@@ -31,6 +33,9 @@ Website at **labrador-lamacoids.biglandventures.ca**. Customers design lamacoid 
   - each order page shows the customer, application answers and tags (with drawings), and lets you set your price, shipping, tax, status (New → Reviewing → Quoted → Approved → In production → Shipped → Completed, or Cancelled), carrier and tracking number, internal notes, and an optional email to the customer
   - **Invoices:** create one from an order's totals (numbered `INV-2026-0001`), view the PDF, email it to the customer, mark it paid or void it. The invoice list shows the amount outstanding.
   - **Customers:** registered accounts and their quote counts.
+
+## Page layout
+The design steps run down the left: type, size (with the inch/mm switch), colour, text, logo, then options. The preview, tag list and quote form stay in view on the right; that column scrolls on its own when the pointer is over it.
 
 ## Changing things
 | To change | Edit | Then |
