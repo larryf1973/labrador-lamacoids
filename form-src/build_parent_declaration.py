@@ -286,23 +286,27 @@ y -= h5 + 7
 
 # -------------------------------------------------- 6. Send (screen only)
 h6 = y - 24
-section(6, "Send the completed form", y, h6, note="Buttons work in Adobe Acrobat / Reader")
+section(6, "Send the completed form", y, h6, note="Button works in Adobe Acrobat / Reader")
 r1 = y - 60
 ew = (CW - 28 - 12) / 2
-text_field("email_hnl", "Hockey NL email address", M + 14, r1, ew,
-           "Hockey NL email address (editable)", maxlen=80, required=False, opt_tag=False)
-text_field("email_registrar", "Local branch registrar email address", M + 14 + ew + 12, r1, ew,
-           "Local association registrar email address (editable)", maxlen=80, required=False, opt_tag=False)
+HNL_EMAIL = "tamar.hobbs@nlhockey.onmicrosoft.com"
+label(M + 14, r1 + FH + 3.5, "To: Hockey NL")
+c.setFillColor(HexColor("#E6EAF2"))
+c.setStrokeColor(LINE)
+c.setLineWidth(0.8)
+c.roundRect(M + 14, r1, ew, FH, 3, stroke=1, fill=1)
+c.setFillColor(INK)
+c.setFont("Helvetica", 10)
+c.drawString(M + 19, r1 + 6.5, HNL_EMAIL)
+text_field("email_registrar", "Cc: Local branch registrar email address", M + 14 + ew + 12, r1, ew,
+           "Email address of your local branch registrar (copied on the email)", maxlen=80)
 btn_y = r1 - 31
-bw = (CW - 28 - 24) / 3
 special["__buttons__"] = [
-    ("send_hnl", "Email to Hockey NL", M + 14, btn_y, bw, 22, NAVY),
-    ("send_reg", "Email to Branch Registrar", M + 14 + bw + 12, btn_y, bw, 22, NAVY),
-    ("send_both", "Email to Both", M + 14 + 2 * (bw + 12), btn_y, bw, 22, RED),
+    ("send_form", "Email Form to Hockey NL  (cc Branch Registrar)", M + 14, btn_y, CW - 28, 22, RED),
 ]
 c.setFont("Carlito", 8.4)
 c.setFillColor(MUTED)
-c.drawString(M + 14, btn_y - 13, "Sign first, confirm the email address(es), then click a button: your email program opens with this completed PDF attached.")
+c.drawString(M + 14, btn_y - 13, "Sign first and enter your registrar's email, then click the button: your email program opens with this completed PDF attached.")
 y -= h6
 
 # footer
@@ -362,6 +366,7 @@ else if (!/^[ABCEGHJ-NPRSTVXY][0-9][ABCEGHJ-NPRSTV-Z][0-9][ABCEGHJ-NPRSTV-Z][0-9
 UPPER_F = 'event.value = String(event.value).toUpperCase();'
 
 DOC_JS = r"""
+var HNL_EMAIL = "%s";
 var HNL_MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
 
 function hnlDateCheck(doc, prefix, part, newVal) {
@@ -395,7 +400,7 @@ function hnlIsSigned(doc) {
 function hnlMissing(doc) {
   var req = [["association","Local Minor Hockey Association"],["parent1_name","Parent / guardian name"],
     ["player_name","Player name"],["cur_street","Street address"],["cur_town","Town / city"],
-    ["cur_postal","Postal code"],["cur_phone","Home telephone"]];
+    ["cur_postal","Postal code"],["cur_phone","Home telephone"],["email_registrar","Registrar email address (Section 6)"]];
   var out = [];
   for (var i = 0; i < req.length; i++) {
     if (String(doc.getField(req[i][0]).value).replace(/\s/g,"") === "") out.push(req[i][1]);
@@ -411,29 +416,21 @@ function hnlMissing(doc) {
   return out;
 }
 
-function hnlSend(doc, which) {
+function hnlSend(doc) {
   var miss = hnlMissing(doc);
   if (miss.length) { app.alert("Please complete these fields before sending:\n\n- " + miss.join("\n- "), 1); return; }
   if (!hnlIsSigned(doc)) {
     app.alert("Please sign the form first: sign with a digital ID, or type your full name and tick the agreement box.", 1);
     return;
   }
-  var to = [];
   var ok = function (a) { return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(a); };
-  var hnl = String(doc.getField("email_hnl").value).replace(/\s/g, "");
   var reg = String(doc.getField("email_registrar").value).replace(/\s/g, "");
-  if (which === "hnl" || which === "both") {
-    if (!ok(hnl)) { app.alert("Please enter a valid Hockey NL email address in Section 6.", 1); return; }
-    to.push(hnl);
-  }
-  if (which === "reg" || which === "both") {
-    if (!ok(reg)) { app.alert("Please enter a valid registrar email address in Section 6.", 1); return; }
-    to.push(reg);
-  }
+  if (!ok(reg)) { app.alert("Please enter a valid email address for your local branch registrar in Section 6.", 1); return; }
   var player = String(doc.getField("player_name").value);
   doc.mailDoc({
     bUI: true,
-    cTo: to.join(";"),
+    cTo: HNL_EMAIL,
+    cCc: reg,
     cSubject: "Parent Declaration Form - " + player,
     cMsg: "Please find attached the completed Hockey NL Parent Declaration Form for " + player +
           " (" + String(doc.getField("association").value) + ").\n\nSubmitted by: " +
@@ -479,8 +476,6 @@ for annot_ref in page["/Annots"]:
                     'event.rc = hnlDateCheck(this, "%s", "%s", String(event.value));' % (pre, part))
     if len(aa):
         a[NameObject("/AA")] = aa
-    if name.startswith("email_"):
-        a[NameObject("/F")] = NumberObject(4)
 
 fields = acro["/Fields"]
 
@@ -534,7 +529,6 @@ def button_ap(w, h, col, text, darken=0.0):
     return writer._add_object(s)
 
 
-which = {"send_hnl": "hnl", "send_reg": "reg", "send_both": "both"}
 for name, text, bx, by, bw_, bh, col in special["__buttons__"]:
     add_widget(DictionaryObject({
         NameObject("/Type"): NameObject("/Annot"),
@@ -542,14 +536,14 @@ for name, text, bx, by, bw_, bh, col in special["__buttons__"]:
         NameObject("/FT"): NameObject("/Btn"),
         NameObject("/Ff"): NumberObject(1 << 16),  # pushbutton
         NameObject("/T"): TextStringObject(name),
-        NameObject("/TU"): TextStringObject(text + " (opens your email program with this PDF attached)"),
+        NameObject("/TU"): TextStringObject(text + " - opens your email program with this PDF attached"),
         NameObject("/Rect"): ArrayObject([FloatObject(v) for v in (bx, by, bx + bw_, by + bh)]),
         NameObject("/F"): NumberObject(0),  # visible on screen, hidden when printed
         NameObject("/H"): NameObject("/P"),
         NameObject("/AP"): DictionaryObject({
             NameObject("/N"): button_ap(bw_, bh, col, text),
             NameObject("/D"): button_ap(bw_, bh, col, text, 0.3)}),
-        NameObject("/A"): js('hnlSend(this, "%s");' % which[name]),
+        NameObject("/A"): js('hnlSend(this);'),
         NameObject("/P"): page.indirect_reference,
     }))
 
@@ -561,13 +555,13 @@ writer.update_page_form_field_values(page, {
 acro[NameObject("/NeedAppearances")] = BooleanObject(False)  # keep the drawn button styles
 
 # document-level JavaScript
-writer.add_js(DOC_JS)
+writer.add_js(DOC_JS.replace("%s", HNL_EMAIL, 1))
 # open with the viewer showing the form at page width
 root[NameObject("/ViewerPreferences")] = DictionaryObject(
     {NameObject("/DisplayDocTitle"): BooleanObject(True)})
 root[NameObject("/Lang")] = TextStringObject("en-CA")
 
-writer.compress_identical_objects()
+# (no compress_identical_objects: it would merge identical field appearance streams)
 for pg in writer.pages:
     pg.compress_content_streams()
 with open(OUT, "wb") as f:
