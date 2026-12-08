@@ -289,7 +289,7 @@ h6 = y - 24
 section(6, "Send the completed form", y, h6, note="Button works in Adobe Acrobat / Reader")
 r1 = y - 60
 ew = (CW - 28 - 12) / 2
-HNL_EMAIL = "tamar.hobbs@nlhockey.onmicrosoft.com"
+HNL_EMAIL = "thobbs@hockeynl.ca"
 label(M + 14, r1 + FH + 3.5, "To: Hockey NL")
 c.setFillColor(HexColor("#E6EAF2"))
 c.setStrokeColor(LINE)
