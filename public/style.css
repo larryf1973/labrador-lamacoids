@@ -15,9 +15,18 @@ main{max-width:1300px;margin:0 auto;padding:16px;display:grid;grid-template-colu
 .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;margin-bottom:14px}
 .card h2{font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--lab-blue);margin:0 0 10px}
 .row{display:flex;gap:10px;margin-bottom:10px;flex-wrap:wrap}
-.row>label{flex:1;min-width:110px;font-size:13px;color:var(--mut)}
+.row>label{flex:1;min-width:110px;font-size:13px;color:var(--mut);display:flex;flex-direction:column;justify-content:flex-end}
+/* inputs in a row line up along their bottom edge even when one label wraps to two lines */
+.row>label.inline{flex-direction:row;justify-content:flex-start}
+input,select{height:36px}textarea{height:auto}input[type=checkbox],input[type=radio]{height:auto}
+input[type=date]{cursor:pointer;min-width:0}
+input[type=date]::-webkit-calendar-picker-indicator{cursor:pointer;opacity:.75}
+/* required field left empty */
+.invalid,input.invalid,select.invalid,textarea.invalid{border-color:var(--bad)!important;box-shadow:0 0 0 2px rgba(179,38,30,.2);background-color:#fff7f6}
+.invalid:focus{outline:2px solid var(--bad);outline-offset:1px}
+label.inline.invalid{color:var(--bad);border-radius:6px;padding:4px 6px;box-shadow:0 0 0 2px rgba(179,38,30,.35)}
 label.inline{display:flex;align-items:center;gap:6px;color:var(--ink);font-size:14px;min-width:0;flex:none}
-input[type=text],input[type=number],input[type=email],input[type=tel],select,textarea{width:100%;padding:7px 9px;border:1px solid var(--line);border-radius:6px;font:inherit;color:var(--ink);background:#fff;margin-top:3px}
+input[type=text],input[type=number],input[type=email],input[type=tel],input[type=date],select,textarea{width:100%;padding:7px 9px;border:1px solid var(--line);border-radius:6px;font:inherit;color:var(--ink);background:#fff;margin-top:3px}
 input[type=color]{width:100%;height:34px;margin-top:3px;border:1px solid var(--line);border-radius:6px;padding:2px}
 button{font:inherit;padding:8px 14px;border-radius:6px;border:1px solid var(--line);background:#fff;cursor:pointer;color:var(--ink)}
 button.pri{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}

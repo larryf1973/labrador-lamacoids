@@ -397,5 +397,22 @@
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${f4(W)} ${f4(H)}" width="${wa}" height="${ha}">${defs ? '<defs>' + defs + '</defs>' : ''}${shape}${logoSvg}${txt}${arr}${holes}</svg>`;
   }
 
-  return { MM, tiePos, PIPE_NPS, pipeSuggestion, ITALIC_SLANT, COMBOS, RIVETS, holeDiaOf, comboLabel, RING_BUTTONS, RING_ROUND_MM, RING_PRESETS, TIE_PRESETS, TYPE_NAMES, esc, activeLines, tieSlot, tieSlots, layout, fitProblem, plateSVG };
+  /*
+   * Drawing scale for a tag on a letter page: 1:1 when it fits, otherwise the next standard
+   * reduction (1:1.25, 1:1.5, 1:2, 1:2.5 ...) that fits. Used by the PDF proof and the browser draft proof.
+   */
+  const STD_SCALES = [1.25, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10, 12.5, 15, 20, 25, 50];
+  function drawingScale(wIn, hIn, maxWIn, maxHIn) {
+    const fit = Math.min(maxWIn / wIn, maxHIn / hIn);
+    if (fit >= 1) return { scale: 1, ratio: 1 };
+    const ratio = STD_SCALES.find((n) => 1 / n <= fit + 1e-9) || Math.ceil(1 / fit);
+    return { scale: 1 / ratio, ratio };
+  }
+  const ratioText = (n) => `1:${Number.isInteger(n) ? n : n.toFixed(2).replace(/0+$/, '')}`;
+  /** Caption for a drawing at this scale. */
+  const scaleNote = (s) => (s.scale < 1
+    ? `Scale ${ratioText(s.ratio)} (${+(s.scale * 100).toFixed(1)}% of actual size): too large for letter paper at full size. Do not measure this drawing; use the dimensions given.`
+    : 'Scale 1:1 (actual size). Print at 100% / "Actual size", not "Fit to page".');
+
+  return { MM, drawingScale, ratioText, scaleNote, tiePos, PIPE_NPS, pipeSuggestion, ITALIC_SLANT, COMBOS, RIVETS, holeDiaOf, comboLabel, RING_BUTTONS, RING_ROUND_MM, RING_PRESETS, TIE_PRESETS, TYPE_NAMES, esc, activeLines, tieSlot, tieSlots, layout, fitProblem, plateSVG };
 });

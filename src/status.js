@@ -28,6 +28,8 @@ const TAX = {
   NT: ['GST', 0.05], NU: ['GST', 0.05], YT: ['GST', 0.05]
 };
 function taxFor(quote, homeProvince = 'NL') {
+  // Small supplier: no GST/HST unless CHARGE_TAX=true. The rate can still be set on each order.
+  if (!require('./config').chargeTax) return { taxLabel: 'GST/HST (not charged)', taxRate: 0 };
   const prov = quote.delivery && quote.delivery.method === 'ship' ? quote.delivery.province : homeProvince;
   const [label, rate] = TAX[prov] || TAX[homeProvince] || ['HST', 0.15];
   return { taxLabel: `${label} (${prov})`, taxRate: rate };

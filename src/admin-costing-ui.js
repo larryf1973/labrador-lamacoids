@@ -19,12 +19,12 @@
       if (el.value.trim() !== '') disc[el.getAttribute('data-ov')] = el.value;
     });
     form.querySelectorAll('[data-ovl]').forEach(function (el) {
-      el.placeholder = String(res0.laserMin);
       if (el.value.trim() !== '') laser[el.getAttribute('data-ovl')] = el.value;
     });
     var C = window.Costing;
     var res = C.compute(res0, items, { discount: C.cleanOverrides(disc, items.length), laserMin: C.cleanOverrides(laser, items.length, 600) });
     res.rows.forEach(function (x, i) {
+      var lc = form.querySelector('[data-calc="' + i + '"]'); if (lc) lc.placeholder = x.laserCalcMin.toFixed(2);
       set('[data-o="material-' + i + '"]', money(x.material));
       set('[data-o="laser-' + i + '"]', money(x.laser));
       set('[data-o="setup-' + i + '"]', money(x.setup));
@@ -35,7 +35,7 @@
       set('[data-o="line-' + i + '"]', money(x.line));
     });
     var t = res.totals;
-    ['setup', 'cost', 'list', 'discount', 'subtotal', 'profit'].forEach(function (k) { set('[data-t="' + k + '"]', money(t[k])); });
+    ['designSetup', 'admin', 'cost', 'list', 'discount', 'subtotal', 'profit'].forEach(function (k) { set('[data-t="' + k + '"]', money(t[k])); });
     set('[data-t="marginPct"]', t.marginPct.toFixed(1) + '%');
     set('[data-t="avgPerSqIn"]', money(t.avgPerSqIn) + '/sq in');
     set('[data-t="laserMin"]', (t.laserMin / 60).toFixed(2) + ' h');

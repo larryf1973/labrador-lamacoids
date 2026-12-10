@@ -13,19 +13,7 @@ const frac = (x) => {
 };
 const mm = (inch) => `${(inch * 25.4).toFixed(1)} mm`;
 
-/*
- * Drawing scale for a tag on a letter page. Full size (1:1) when the tag fits the printable area;
- * otherwise the next standard reduction (1:1.25, 1:1.5, 1:2, 1:2.5 ...) that fits, so the scale
- * printed under the drawing is a round ratio rather than an odd percentage.
- */
-const STD_SCALES = [1.25, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10, 12.5, 15, 20, 25, 50];
-function drawingScale(wIn, hIn, maxWIn, maxHIn) {
-  const fit = Math.min(maxWIn / wIn, maxHIn / hIn);
-  if (fit >= 1) return { scale: 1, ratio: 1 };
-  const ratio = STD_SCALES.find((n) => 1 / n <= fit + 1e-9) || Math.ceil(1 / fit);
-  return { scale: 1 / ratio, ratio };
-}
-const ratioText = (n) => `1:${Number.isInteger(n) ? n : n.toFixed(2).replace(/0+$/, '')}`;
+const { drawingScale, ratioText } = engine.geo;
 const TYPE_ORDER = ['nameplate', 'pipe', 'valve', 'ring'];
 const SECTION = { nameplate: 'Panel tags / nameplates', pipe: 'Pipe labels', valve: 'Valve tags', ring: 'Ring tags (push-buttons and pilot lights)' };
 
@@ -154,7 +142,8 @@ function buildProofPDF({ brand, quote, evaluated, appRows = [], loadUpload = nul
       const t = pricing.totals, tot = [];
       tot.push(['Subtotal', t.subtotal]);
       if (t.shipping) tot.push(['Shipping', t.shipping]);
-      tot.push([t.taxLabel, t.tax], ['Total (CAD)', t.total]);
+      if (t.tax) tot.push([t.taxLabel, t.tax]);
+      tot.push(['Total (CAD)', t.total]);
       tot.forEach(([k, v], i) => {
         ensure(14); const y = doc.y;
         doc.font(i === tot.length - 1 ? 'Helvetica-Bold' : 'Helvetica').fontSize(i === tot.length - 1 ? 11 : 9.5)
@@ -163,7 +152,7 @@ function buildProofPDF({ brand, quote, evaluated, appRows = [], loadUpload = nul
       });
       doc.font('Helvetica').fontSize(8.5).fillColor('#555').text(`Prices in Canadian dollars. Approve this quote and the artwork using the link in our email. Production starts after approval.`, left, doc.y + 4, { width: pageW });
     } else {
-      doc.font('Helvetica-Bold').fontSize(11).text(`Estimated subtotal: ${money(evaluated.subtotal)}  (before HST and shipping)`, left, doc.y, { width: pageW, align: 'right' });
+      doc.font('Helvetica-Bold').fontSize(11).text(`Estimated subtotal: ${money(evaluated.subtotal)}  (before shipping${require('./config').chargeTax ? ' and tax' : ''})`, left, doc.y, { width: pageW, align: 'right' });
       doc.font('Helvetica').fontSize(8.5).fillColor('#555').text(`Pricing: ${engine.displayRates().text}. Area is the overall width x height of each tag. Holes and radius corners are included. This is an estimate; the final quote is confirmed after review.`, left, doc.y + 4, { width: pageW });
     }
     doc.fillColor('#000');

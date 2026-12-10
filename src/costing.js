@@ -20,9 +20,18 @@
     ['margin', 'Sheet edge margin', 'in', 6, 0.25],
     ['adhesive', 'Adhesive backing', '$/sq in', 100, 0],
     ['laserRate', 'Laser machine rate (Omtech Polar)', '$/h', 1000, 0],
-    ['laserMin', 'Laser time per tag, engrave + cut (default; set per item below)', 'min/tag', 600, 0],
+    ['engSpeed', 'Engrave speed', 'mm/s', 2000, 300, 'laser'],
+    ['engPower', 'Engrave power (record only, does not change time)', '%', 100, 20, 'laser'],
+    ['engInterval', 'Engrave line interval', 'mm', 2, 0.1, 'laser'],
+    ['overscan', 'Overscan / turnaround per line', 'mm', 50, 3, 'laser'],
+    ['cutSpeed', 'Cut speed', 'mm/s', 500, 15, 'laser'],
+    ['cutPower', 'Cut power (record only, does not change time)', '%', 100, 55, 'laser'],
+    ['cutPasses', 'Cut passes', 'passes', 10, 1, 'laser'],
+    ['tagOverhead', 'Travel and pierce time per tag', 's/tag', 600, 5, 'laser'],
+    ['laserCal', 'Time calibration factor (actual / calculated)', 'x', 10, 1, 'laser'],
     ['labourRate', 'Labour rate', '$/h', 1000, 0],
     ['setupHours', 'Design and setup time for the order (spread over tags by area)', 'h/order', 1000, 0],
+    ['adminHours', 'Order admin time (spread over tags by area)', 'h/order', 1000, 0],
     ['markup', 'Mark-up on cost', '%', 1000, 0],
     ['discount', 'Item discount (all items unless set per item)', '%', 100, 0]
   ];
@@ -107,14 +116,32 @@
   }
 
   /**
-   * items: [{ w, h, areaSqIn, combo, adhesive (bool), qty, webUnit }]   (w, h in inches)
+   * Laser minutes for one tag from the engrave and cut settings.
+   *   engrave: each raster block w x h (in): ceil(h / line interval) lines x (w + 2 x overscan) / speed
+   *   cut:     cut length x passes / cut speed
+   *   plus a fixed travel / pierce allowance per tag, all x the calibration factor.
+   * laser: { engrave: [{ w, h }], cutIn } from src/laser.js. Power does not enter the time.
+   */
+  function laserMinutes(laser, p) {
+    if (!laser) return 0;
+    var MM = 25.4, sec = 0;
+    if (p.engSpeed > 0 && p.engInterval > 0) (laser.engrave || []).forEach(function (b) {
+      sec += Math.ceil(b.h * MM / p.engInterval) * (b.w * MM + 2 * p.overscan) / p.engSpeed;
+    });
+    if (p.cutSpeed > 0) sec += (laser.cutIn || 0) * MM * Math.max(1, Math.round(p.cutPasses)) / p.cutSpeed;
+    sec += p.tagOverhead;
+    return Math.round(sec * (p.laserCal || 1) / 60 * 100) / 100;
+  }
+
+  /**
+   * items: [{ w, h, areaSqIn, combo, adhesive (bool), qty, webUnit, laser }]   (w, h in inches)
    * ov: { discount: { i: % }, laserMin: { i: min } }
    * Per tag:
    *   material = area x sheet cost / (L x W)                                  (pay for the area used)
    *        or  colour's sheets x sheet cost x (tag area / colour's tag area)  ("full sheets" ticked)
    *   adhesive = area x adhesive rate
-   *   laser    = laser min per tag / 60 x laser rate
-   *   setup    = setup hours x labour rate x (tag area / total area of all tags in the order, qty included)
+   *   laser    = laser min per tag (calculated, or entered per item) / 60 x laser rate
+   *   setup    = (setup + admin hours) x labour rate x (tag area / total area of all tags in the order, qty included)
    *   cost     = material + adhesive + laser + setup
    *   suggested = cost x (1 + mark-up)        net = suggested x (1 - discount)
    * Prices are rounded to the cent per tag, then multiplied by quantity.
@@ -128,7 +155,7 @@
     var groupOf = {};
     nested.groups.forEach(function (gr) { groupOf[gr.combo] = gr; });
     var areaAll = items.reduce(function (s, it) { return s + it.areaSqIn * it.qty; }, 0);
-    var setupAll = p.setupHours * p.labourRate;
+    var setupAll = (p.setupHours + p.adminHours) * p.labourRate;
     var rows = items.map(function (it, i) {
       var area = it.areaSqIn, gr = groupOf[it.combo];
       var oversize = nested.oversize.indexOf(i) >= 0;
@@ -136,7 +163,8 @@
         ? gr.sheets.length * p.sheetCost * area / gr.area
         : area * perSqIn;
       var backing = it.adhesive ? area * p.adhesive : 0;
-      var minutes = ol[i] != null ? ol[i] : p.laserMin;
+      var calcMin = laserMinutes(it.laser, p);
+      var minutes = ol[i] != null ? ol[i] : calcMin;
       var laser = minutes / 60 * p.laserRate;
       var setup = areaAll > 0 ? setupAll * area / areaAll : 0;
       var cost = material + backing + laser + setup;
@@ -144,7 +172,7 @@
       var disc = od[i] != null ? od[i] : p.discount;
       var unit = r2(suggested * (1 - disc / 100));
       return {
-        areaSqIn: area, qty: it.qty, material: r2(material + backing), laser: r2(laser), laserMin: minutes, setup: r2(setup),
+        areaSqIn: area, qty: it.qty, material: r2(material + backing), laser: r2(laser), laserMin: minutes, laserCalcMin: calcMin, setup: r2(setup),
         cost: r2(cost), suggested: suggested, discountPct: disc, unit: unit, line: r2(unit * it.qty),
         perSqIn: area > 0 ? unit / area : 0, webUnit: it.webUnit, oversize: oversize
       };
@@ -164,7 +192,7 @@
         oversize: nested.oversize, sheets: sheets
       },
       totals: {
-        cost: cost, setup: r2(setupAll), list: list, discount: r2(list - subtotal), items: subtotal, subtotal: subtotal,
+        cost: cost, setup: r2(setupAll), designSetup: r2(p.setupHours * p.labourRate), admin: r2(p.adminHours * p.labourRate), list: list, discount: r2(list - subtotal), items: subtotal, subtotal: subtotal,
         profit: r2(subtotal - cost), marginPct: subtotal > 0 ? (subtotal - cost) / subtotal * 100 : 0,
         areaSqIn: areaAll, avgPerSqIn: areaAll > 0 ? subtotal / areaAll : 0,
         laserMin: rows.reduce(function (s, r) { return s + r.laserMin * r.qty; }, 0),
@@ -207,5 +235,5 @@
     }).join('') + (n.oversize.length ? '<p class="err" style="padding:6px 10px;border-radius:6px">Larger than the sheet, not nested (material priced by area): item ' + n.oversize.map(function (i) { return i + 1; }).join(', ') + '.</p>' : '');
   }
 
-  return { FIELDS: FIELDS, KEYS: KEYS, DEFAULTS: DEFAULTS, cleanInputs: cleanInputs, cleanOverrides: cleanOverrides, nest: nest, compute: compute, nestSVG: nestSVG, r2: r2 };
+  return { FIELDS: FIELDS, KEYS: KEYS, DEFAULTS: DEFAULTS, cleanInputs: cleanInputs, cleanOverrides: cleanOverrides, laserMinutes: laserMinutes, nest: nest, compute: compute, nestSVG: nestSVG, r2: r2 };
 });

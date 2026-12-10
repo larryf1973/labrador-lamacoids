@@ -11,6 +11,8 @@ module.exports = {
   dataDir: path.resolve(env.DATA_DIR || path.join(__dirname, '..', 'data')),
   shopEmail: env.SHOP_EMAIL || '',
   mailFrom: env.MAIL_FROM || '',
+  // GST/HST: off by default (small supplier, not registered). Set CHARGE_TAX=true once registered.
+  chargeTax: env.CHARGE_TAX === 'true',
   homeProvince: (env.HOME_PROVINCE || 'NL').toUpperCase(),          // used for tax on pickup orders
   businessAddress: env.BUSINESS_ADDRESS || '',        // shown on invoices; separate lines with |
   gstNumber: env.GST_NUMBER || '',                    // GST/HST registration number for invoices (leave blank if not registered)

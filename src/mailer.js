@@ -60,10 +60,10 @@ function createMailer(cfg) {
       await send({
         to: cfg.shopEmail, replyTo: c.email,
         subject: `New quote request ${quote.number}: ${c.name}${c.company ? ' (' + c.company + ')' : ''} - ${total}`,
-        text: `Quote ${quote.number}\n\nCUSTOMER\n${c.name}${c.company ? ', ' + c.company : ''}\n${c.email}  ${c.phone || ''}\nPO: ${c.po || '-'}\n${delivTxt}\n\nAPPLICATION\n${appTxt}\n\nITEMS\n${itemsTxt}\n\nEstimated subtotal: ${total} (before HST and shipping)\n\nNotes:\n${c.notes || '-'}\n\nProof sheet PDF and full quote data (JSON) attached. Reply to this email to reach the customer.`,
+        text: `Quote ${quote.number}\n\nCUSTOMER\n${c.name}${c.company ? ', ' + c.company : ''}\n${c.email}  ${c.phone || ''}\nPO: ${c.po || '-'}\n${delivTxt}\n\nAPPLICATION\n${appTxt}\n\nITEMS\n${itemsTxt}\n\nEstimated subtotal: ${total} (before shipping${cfg.chargeTax ? ' and tax' : ''})\n\nNotes:\n${c.notes || '-'}\n\nProof sheet PDF and full quote data (JSON) attached. Reply to this email to reach the customer.`,
         html: `<h2>Quote ${esc(quote.number)}</h2><p><b>${esc(c.name)}</b>${c.company ? ', ' + esc(c.company) : ''}<br>${esc(c.email)} ${esc(c.phone || '')}<br>PO: ${esc(c.po || '-')}<br>${esc(delivTxt)}</p>
 <h3>Application</h3><table cellpadding="4">${appRows.map(([k, v]) => `<tr><td><b>${esc(k)}</b></td><td>${esc(v)}</td></tr>`).join('')}</table>
-<h3>Items</h3><pre>${esc(itemsTxt)}</pre><p><b>Estimated subtotal: ${esc(total)}</b> (before HST and shipping)</p><p>Notes: ${esc(c.notes || '-')}</p>`,
+<h3>Items</h3><pre>${esc(itemsTxt)}</pre><p><b>Estimated subtotal: ${esc(total)}</b> (before shipping${cfg.chargeTax ? ' and tax' : ''})</p><p>Notes: ${esc(c.notes || '-')}</p>`,
         attachments: [attachment, { filename: `${quote.number}.json`, content: Buffer.from(JSON.stringify(quote, null, 2)), contentType: 'application/json' }, ...extraAttachments]
       });
       results.shop = true;
@@ -73,8 +73,8 @@ function createMailer(cfg) {
       await send({
         to: c.email, replyTo: cfg.shopEmail || undefined,
         subject: `${cfg.brand}: proof for quote ${quote.number}`,
-        text: `Hello ${c.name},\n\nThank you for your request. Your proof sheet is attached.\nEstimated subtotal: ${total} (before HST and shipping). We will confirm the final quote.\n\nIf the artwork is correct, approve it here: ${approveUrl}\nIf anything needs changing, reply to this email.\n\n${cfg.brand}`,
-        html: `<p>Hello ${esc(c.name)},</p><p>Thank you for your request. Your proof sheet is attached.</p><p>Estimated subtotal: <b>${esc(total)}</b> (before HST and shipping). We will confirm the final quote.</p><p>If the artwork is correct, <a href="${esc(approveUrl)}">approve it here</a>. If anything needs changing, reply to this email.</p><p>${esc(cfg.brand)}</p>`,
+        text: `Hello ${c.name},\n\nThank you for your request. Your proof sheet is attached.\nEstimated subtotal: ${total} (before shipping${cfg.chargeTax ? ' and tax' : ''}). We will confirm the final quote.\n\nIf the artwork is correct, approve it here: ${approveUrl}\nIf anything needs changing, reply to this email.\n\n${cfg.brand}`,
+        html: `<p>Hello ${esc(c.name)},</p><p>Thank you for your request. Your proof sheet is attached.</p><p>Estimated subtotal: <b>${esc(total)}</b> (before shipping${cfg.chargeTax ? ' and tax' : ''}). We will confirm the final quote.</p><p>If the artwork is correct, <a href="${esc(approveUrl)}">approve it here</a>. If anything needs changing, reply to this email.</p><p>${esc(cfg.brand)}</p>`,
         attachments: [attachment]
       });
       results.customer = true;
@@ -87,7 +87,7 @@ function createMailer(cfg) {
     await send({
       to: cfg.shopEmail, replyTo: quote.customer.email,
       subject: `Artwork APPROVED: quote ${quote.number}`,
-      text: `${quote.customer.name} approved the artwork for quote ${quote.number}. Confirm the final price, HST, shipping and payment before production.`
+      text: `${quote.customer.name} approved the artwork for quote ${quote.number}. Confirm the final price, shipping and payment before production.`
     });
   }
 
@@ -104,7 +104,7 @@ function createMailer(cfg) {
   async function sendStatusUpdate({ quote, statusLabel, message, totals, tracking }) {
     const money = (n) => new Intl.NumberFormat('en-CA', { style: 'currency', currency: 'CAD' }).format(n);
     const rows = [];
-    if (totals && totals.priced) rows.push(['Subtotal', money(totals.subtotal)], ...(totals.shipping ? [['Shipping', money(totals.shipping)]] : []), [totals.taxLabel, money(totals.tax)], ['Total', money(totals.total)]);
+    if (totals && totals.priced) rows.push(['Subtotal', money(totals.subtotal)], ...(totals.shipping ? [['Shipping', money(totals.shipping)]] : []), ...(totals.tax ? [[totals.taxLabel, money(totals.tax)]] : []), ['Total', money(totals.total)]);
     if (tracking && tracking.number) rows.push(['Tracking', `${tracking.carrier ? tracking.carrier + ' ' : ''}${tracking.number}`]);
     const approve = quote.status === 'quoted' && quote.token ? `${cfg.baseUrl}/approve/${quote.token}` : '';
     await send({
@@ -119,7 +119,7 @@ function createMailer(cfg) {
   async function sendQuote({ quote, pdf, totals, message = '' }) {
     const money = (n) => new Intl.NumberFormat('en-CA', { style: 'currency', currency: 'CAD' }).format(n);
     const url = `${cfg.baseUrl}/approve/${quote.token}`;
-    const rows = [['Subtotal', money(totals.subtotal)], ...(totals.shipping ? [['Shipping', money(totals.shipping)]] : []), [totals.taxLabel, money(totals.tax)], ['Total (CAD)', money(totals.total)]];
+    const rows = [['Subtotal', money(totals.subtotal)], ...(totals.shipping ? [['Shipping', money(totals.shipping)]] : []), ...(totals.tax ? [[totals.taxLabel, money(totals.tax)]] : []), ['Total (CAD)', money(totals.total)]];
     await send({
       to: quote.customer.email, replyTo: cfg.shopEmail || undefined,
       subject: `${cfg.brand}: your quote ${quote.number} - ${money(totals.total)}`,
