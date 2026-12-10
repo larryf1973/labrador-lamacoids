@@ -12,28 +12,28 @@
 
   // key, label, unit shown after the box, maximum, default, kind. Order = order on the page.
   var FIELDS = [
-    ['sheetCost', '2-ply ABS sheet, 1.3 mm', '$/sheet', 100000, 0],
+    ['sheetCost', 'ABS sheet price', '$/sheet', 100000, 0],
     ['sheetL', 'Sheet length (L)', 'in', 200, 24],
     ['sheetW', 'Sheet width (W)', 'in', 200, 12],
-    ['fullSheet', 'Charge for full sheets (all offcut charged to this order)', '', 1, 0, 'bool'],
-    ['gap', 'Spacing between tags on the sheet', 'in', 2, 0.125],
-    ['margin', 'Sheet edge margin', 'in', 6, 0.25],
+    ['fullSheet', 'Charge for full sheets', '', 1, 0, 'bool'],
+    ['gap', 'Tag spacing', 'in', 2, 0.125],
+    ['margin', 'Edge margin', 'in', 6, 0.25],
     ['adhesive', 'Adhesive backing', '$/sq in', 100, 0],
-    ['laserRate', 'Laser machine rate (Omtech Polar)', '$/h', 1000, 0],
+    ['laserRate', 'Laser rate', '$/h', 1000, 0],
     ['engSpeed', 'Engrave speed', 'mm/s', 2000, 300, 'laser'],
-    ['engPower', 'Engrave power (record only, does not change time)', '%', 100, 20, 'laser'],
-    ['engInterval', 'Engrave line interval', 'mm', 2, 0.1, 'laser'],
-    ['overscan', 'Overscan / turnaround per line', 'mm', 50, 3, 'laser'],
+    ['engPower', 'Engrave power', '%', 100, 20, 'laser'],
+    ['engInterval', 'Line interval', 'mm', 2, 0.1, 'laser'],
+    ['overscan', 'Overscan', 'mm', 50, 3, 'laser'],
     ['cutSpeed', 'Cut speed', 'mm/s', 500, 15, 'laser'],
-    ['cutPower', 'Cut power (record only, does not change time)', '%', 100, 55, 'laser'],
+    ['cutPower', 'Cut power', '%', 100, 55, 'laser'],
     ['cutPasses', 'Cut passes', 'passes', 10, 1, 'laser'],
-    ['tagOverhead', 'Travel and pierce time per tag', 's/tag', 600, 5, 'laser'],
-    ['laserCal', 'Time calibration factor (actual / calculated)', 'x', 10, 1, 'laser'],
+    ['tagOverhead', 'Travel time', 's/tag', 600, 5, 'laser'],
+    ['laserCal', 'Calibration factor', 'x', 10, 1, 'laser'],
     ['labourRate', 'Labour rate', '$/h', 1000, 0],
-    ['setupHours', 'Design and setup time for the order (spread over tags by area)', 'h/order', 1000, 0],
-    ['adminHours', 'Order admin time (spread over tags by area)', 'h/order', 1000, 0],
+    ['setupHours', 'Design and setup', 'h/order', 1000, 0],
+    ['adminHours', 'Order admin', 'h/order', 1000, 0],
     ['markup', 'Mark-up on cost', '%', 1000, 0],
-    ['discount', 'Item discount (all items unless set per item)', '%', 100, 0]
+    ['discount', 'Discount', '%', 100, 0]
   ];
   var KEYS = FIELDS.map(function (f) { return f[0]; });
   var DEFAULTS = {};

@@ -64,7 +64,7 @@ Without this step, quotes are still saved and appear in `/admin`, but no emails 
 1. Open the site on your computer and on your phone.
 2. Design one of each type (panel, pipe, valve, ring) and add them to the list. Check that the prices make sense:
    - a 3" × 1" panel tag (1.3 mm ABS) = 3 sq in × $1.40 = **$4.20**
-   - the same with adhesive = 3 × ($1.40 + $0.50) = **$5.70**
+   - the same with adhesive = 3 × ($1.40 + $0.07) = **$4.41**
 3. Fill in the quote form using **your own** email as the customer, and submit.
 4. You should receive **two** emails: the shop copy (to `SHOP_EMAIL`) and the customer copy, each with `Proof-Q….pdf`. Check spam.
 5. Open the PDF and check the drawings and specs. Print one page at 100% and measure a tag with a ruler.
