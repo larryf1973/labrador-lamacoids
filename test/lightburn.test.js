@@ -9,8 +9,10 @@ const tag = { type: 'nameplate', lines: [{ text: 'MAIN PANEL', scale: 1 }], font
 test('LightBurn SVG: mm units, text as outlines, engrave black / cut red, qty repeated', () => {
   const ev = engine.evaluate([tag, { type: 'ring', font: 'Arimo Bold', combo: 'Black / White', ringShape: 'round', ringMM: 60, button: 22, keyed: true, rTop: 'START', thick: 0.0625, qty: 1 }]);
   const lb = buildLightBurn({ evaluated: ev, sheet: { w: 19, h: 12 }, quoteNumber: 'Q1' });
-  assert.strictEqual(lb.sheets.length, 1); assert.strictEqual(lb.placed, 6);
-  const svg = lb.sheets[0].svg;
+  // Two stock colours -> two sheets, each one colour.
+  assert.strictEqual(lb.sheets.length, 2); assert.strictEqual(lb.placed, 6);
+  assert.deepStrictEqual(lb.sheets.map((s) => [s.combo, s.count]), [['Black / White', 1], ['White / Black', 5]]);
+  const svg = lb.sheets.find((s) => s.combo === 'White / Black').svg;
   assert.match(svg, /width="482\.6mm" height="304\.8mm" viewBox="0 0 482\.6 304\.8"/);
   assert.ok(!/<text/.test(svg), 'no live text, only outlines');
   assert.strictEqual((svg.match(/<g id="item1-/g) || []).length, 5);

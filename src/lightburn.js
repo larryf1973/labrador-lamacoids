@@ -174,19 +174,22 @@ function buildLightBurn({ evaluated, sheet, quoteNumber, loadUpload, gapIn = 0.1
     const fitsUp = t.W <= SW - 2 * m && t.H <= SH - 2 * m, fitsTurned = t.H <= SW - 2 * m && t.W <= SH - 2 * m;
     if (!fitsUp && !fitsTurned) { oversize.push(idx + 1); return; }
     const turn = !fitsUp;
-    for (let q = 0; q < it.design.qty; q++) pieces.push({ item: idx + 1, t, turn, w: turn ? t.H : t.W, h: turn ? t.W : t.H });
+    for (let q = 0; q < it.design.qty; q++) pieces.push({ item: idx + 1, combo: it.design.combo, t, turn, w: turn ? t.H : t.W, h: turn ? t.W : t.H });
   });
-  // Shelf packing: tallest first, left to right, new row when full, new sheet when out of rows.
+  // Shelf packing per stock colour (a sheet is one colour): tallest first, left to right,
+  // new row when full, new sheet when out of rows.
   pieces.sort((a, b) => b.h - a.h || b.w - a.w || a.item - b.item);
-  const sheets = [];
-  let cur = null, x = 0, y = 0, rowH = 0;
-  const newSheet = () => { cur = []; sheets.push(cur); x = m; y = m; rowH = 0; };
-  newSheet();
-  pieces.forEach((p) => {
-    if (x + p.w > SW - m + 1e-6) { x = m; y += rowH + gap; rowH = 0; }
-    if (y + p.h > SH - m + 1e-6) newSheet();
-    cur.push({ ...p, x, y });
-    x += p.w + gap; rowH = Math.max(rowH, p.h);
+  const sheets = [], combos = [...new Set(pieces.map((p) => p.combo))];
+  combos.forEach((combo) => {
+    let cur = null, x = 0, y = 0, rowH = 0;
+    const newSheet = () => { cur = []; cur.combo = combo; sheets.push(cur); x = m; y = m; rowH = 0; };
+    newSheet();
+    pieces.filter((p) => p.combo === combo).forEach((p) => {
+      if (x + p.w > SW - m + 1e-6) { x = m; y += rowH + gap; rowH = 0; }
+      if (y + p.h > SH - m + 1e-6) newSheet();
+      cur.push({ ...p, x, y });
+      x += p.w + gap; rowH = Math.max(rowH, p.h);
+    });
   });
 
   const out = sheets.filter((s) => s.length).map((list, si) => {
@@ -197,12 +200,12 @@ function buildLightBurn({ evaluated, sheet, quoteNumber, loadUpload, gapIn = 0.1
         `<path d="${p.t.cut.join('')}" fill="none" stroke="${CUT}" stroke-width="${HAIR}"/></g>`;
     }).join('\n');
     const svg = `<?xml version="1.0" encoding="UTF-8"?>
-<!-- ${esc(quoteNumber)} sheet ${si + 1} of ${sheets.filter((s) => s.length).length}: ${list.length} tags on ${sheet.w} x ${sheet.h} in. Black fill = engrave, red line = cut. -->
+<!-- ${esc(quoteNumber)} sheet ${si + 1} of ${sheets.filter((s) => s.length).length} (${esc(list.combo)} stock): ${list.length} tags on ${sheet.w} x ${sheet.h} in. Black fill = engrave, red line = cut. -->
 <svg xmlns="http://www.w3.org/2000/svg" width="${n(SW)}mm" height="${n(SH)}mm" viewBox="0 0 ${n(SW)} ${n(SH)}">
 ${groups}
 </svg>
 `;
-    return { svg, count: list.length };
+    return { svg, count: list.length, combo: list.combo };
   });
   return { sheets: out, placed: pieces.length, notes: [...notes], oversize };
 }

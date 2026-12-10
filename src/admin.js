@@ -59,8 +59,8 @@ const r2 = costing.r2;
 const now = () => new Date().toISOString();
 /** What the cost calculator needs about each tag. Area is the bounding rectangle, as in the website pricing. */
 const costItems = (ev) => ev.items.map((it) => (it.ok
-  ? { areaSqIn: it.L.W * it.L.H, adhesive: it.design.adhesive, qty: it.design.qty, webUnit: it.unit }
-  : { areaSqIn: 0, adhesive: false, qty: 0, webUnit: 0 }));
+  ? { w: it.L.W, h: it.L.H, combo: it.design.combo, areaSqIn: it.L.W * it.L.H, adhesive: it.design.adhesive, qty: it.design.qty, webUnit: it.unit }
+  : { w: 0, h: 0, combo: '', areaSqIn: 0, adhesive: false, qty: 0, webUnit: 0 }));
 
 function createAdminRouter({ db, cfg, mailer, describeApplication, uploads }) {
   const r = express.Router();
@@ -229,11 +229,11 @@ function createAdminRouter({ db, cfg, mailer, describeApplication, uploads }) {
       ${(() => {
         const lb = lightburnFor(q);
         const approved = ['approved', 'in_production', 'shipped', 'completed'].includes(q.status);
-        const links = lb.sheets.map((s, i) => `<a href="/admin/quotes/${esc(q.number)}/lightburn.svg?sheet=${i + 1}"><button class="${approved ? 'ok' : ''}" type="button">Download ${lb.sheets.length > 1 ? `sheet ${i + 1} of ${lb.sheets.length}` : 'SVG'} (${s.count} tags)</button></a>`).join(' ');
+        const links = lb.sheets.map((s, i) => `<a href="/admin/quotes/${esc(q.number)}/lightburn.svg?sheet=${i + 1}"><button class="${approved ? 'ok' : ''}" type="button">Download ${lb.sheets.length > 1 ? `sheet ${i + 1} of ${lb.sheets.length}` : 'SVG'}: ${esc(s.combo)} (${s.count} tags)</button></a>`).join(' ');
         return `<div class="card"><h2>Production file for LightBurn</h2>
           ${approved ? '' : '<p class="err" style="padding:6px 10px;border-radius:6px">The customer has not approved this proof yet.</p>'}
           <p>${links || 'No tags to export.'}</p>
-          <p class="mut">${lb.placed} tags nested on ${cfg.laserSheet.w} x ${cfg.laserSheet.h} in sheets, each tag repeated by its quantity. Sizes are in millimetres and text is converted to outlines.
+          <p class="mut">${lb.placed} tags nested on ${cfg.laserSheet.w} x ${cfg.laserSheet.h} in laser sheets, one file per stock colour, each tag repeated by its quantity. Sizes are in millimetres and text is converted to outlines.
           Layers: <b>black fill = engrave</b>, <b style="color:#d00">red line = cut</b> (outline, holes, slots)${lb.notes.some((x) => /placeholder|by hand|missing|could not/.test(x)) ? ', <b style="color:#00f">blue dashed = logo placeholder (set to no output)</b>' : ''}.
           Run the cut layer last so tags don't move while engraving.</p>
           ${lb.oversize.length ? `<p class="err" style="padding:6px 10px;border-radius:6px">Too big for the sheet and left out: item ${lb.oversize.join(', ')}.</p>` : ''}
@@ -252,7 +252,9 @@ function createAdminRouter({ db, cfg, mailer, describeApplication, uploads }) {
     const fmt = (n, d = 2) => (Number.isFinite(n) ? n.toFixed(d) : '');
     const first = !c.saved.inputs && !db.getSetting(COST_KEY);
     const locked = ['approved', 'in_production', 'shipped', 'completed'].includes(q.status);
-    const inputs = costing.FIELDS.map(([k, label, unit, max]) => `<label>${esc(label)}<span class="u"><input name="c_${k}" data-in="${k}" inputmode="decimal" value="${fmt(c.inputs[k], k === 'mat' || k === 'adhesive' ? 4 : 2).replace(/\.?0+$/, '') || '0'}" data-max="${max}"><em>${esc(unit)}</em></span></label>`).join('');
+    const inputs = costing.FIELDS.map(([k, label, unit, max, dflt, kind]) => kind === 'bool'
+      ? `<label class="chk" style="align-self:end"><input type="checkbox" name="c_${k}" data-in="${k}" value="1" ${c.inputs[k] ? 'checked' : ''}> ${esc(label)}</label>`
+      : `<label>${esc(label)}<span class="u"><input name="c_${k}" data-in="${k}" inputmode="decimal" value="${fmt(c.inputs[k], k === 'adhesive' || k === 'gap' || k === 'margin' ? 4 : 2).replace(/\.?0+$/, '') || '0'}" data-max="${max}"><em>${esc(unit)}</em></span></label>`).join('');
     const rows = ev.items.map((it, i) => {
       const x = res.rows[i];
       if (!it.ok) return `<tr><td>${i + 1}</td><td colspan="13" class="err">${esc(it.error)}</td></tr>`;
@@ -276,11 +278,15 @@ function createAdminRouter({ db, cfg, mailer, describeApplication, uploads }) {
       <div style="overflow-x:auto"><table class="cost"><thead><tr><th>#</th><th>Item</th><th class="r">Area sq in</th><th class="r">Qty</th><th class="r">Material /tag</th><th class="r">Laser min /tag</th><th class="r">Laser /tag</th><th class="r">Design + setup /tag</th><th class="r">Cost /tag</th><th class="r">Suggested /tag</th><th class="r">Discount %</th><th class="r">Final /tag</th><th class="r">Final $/sq in</th><th class="r">Line</th><th class="r">Website est. /tag</th></tr></thead>
         <tbody>${rows}</tbody></table></div>
       <div class="sum">${sum}</div>
-      <p class="mut">Mark-up is on cost: a ${fmt(c.inputs.markup, 0)}% mark-up is a ${(c.inputs.markup / (100 + c.inputs.markup) * 100).toFixed(1)}% margin before discount. Material includes the waste allowance. Design and setup labour is shared across the tags in proportion to each tag's area (overall width x height, as on the website). For laser time, use the LightBurn time estimate for one tag at your engrave and cut settings. Shipping and tax come from <i>Update order</i> above; set shipping there first.</p>
+      <h2 style="margin-top:14px">Material use by sheet colour</h2>
+      <p class="mut" style="margin-top:0">Tags are nested one sheet colour at a time, using each tag's overall size; numbers are item numbers. Material cost is the sheet price per sq in (<span data-t="materialPerSqIn">${money(t.materialPerSqIn)}</span>) times each tag's area, or, with <i>Charge for full sheets</i> ticked, every sheet used, shared over that colour's tags by area.</p>
+      <div data-o="nest">${costing.nestSVG(res, engine.COMBOS)}</div>
+      <p class="mut">Mark-up is on cost: a ${fmt(c.inputs.markup, 0)}% mark-up is a ${(c.inputs.markup / (100 + c.inputs.markup) * 100).toFixed(1)}% margin before discount. Material comes from the sheet price and nesting below. Design and setup labour is shared across the tags in proportion to each tag's area (overall width x height, as on the website). For laser time, use the LightBurn time estimate for one tag at your engrave and cut settings. Shipping and tax come from <i>Update order</i> above; set shipping there first.</p>
       <label>Message to the customer with the quote (optional)<textarea name="message" rows="2"></textarea></label>
       <div class="row" style="margin-top:8px"><button name="action" value="save">Save pricing</button>
         <button class="ok" name="action" value="publish" ${locked ? 'disabled title="Already approved"' : ''}>Create customer quote</button></div>
       <p class="mut">Create customer quote: saves this pricing as your price, builds the quote and proof PDF (net prices only; never costs, mark-up or discount), sets the status to Quoted and emails the customer the PDF and an approval link.</p>
+      <script type="application/json" id="costing-colours">${JSON.stringify(engine.COMBOS).replace(/</g, '\\u003c')}</script>
       <script type="application/json" id="costing-items">${JSON.stringify(costItems(ev)).replace(/</g, '\\u003c')}</script>
       <script src="/admin/assets/costing.js"></script><script src="/admin/assets/costing-ui.js"></script>
     </form>`;
@@ -291,6 +297,7 @@ function createAdminRouter({ db, cfg, mailer, describeApplication, uploads }) {
     const b = req.body || {};
     const ev = engine.evaluate(q.items, cfg.limits);
     const raw = {}; costing.KEYS.forEach((k) => { raw[k] = b[`c_${k}`]; });
+    raw.fullSheet = b.c_fullSheet === '1' ? 1 : 0;   // an unticked box is not sent
     const inputs = costing.cleanInputs(raw, db.getSetting(COST_KEY, costing.DEFAULTS));
     const dRaw = {}, lRaw = {};
     ev.items.forEach((_, i) => { if (b[`d_${i}`] != null) dRaw[i] = b[`d_${i}`]; if (b[`l_${i}`] != null) lRaw[i] = b[`l_${i}`]; });

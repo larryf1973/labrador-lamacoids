@@ -6,12 +6,13 @@
   var data = document.getElementById('costing-items');
   if (!form || !data || !window.Costing) return;
   var items = JSON.parse(data.textContent);
+  var colours = JSON.parse((document.getElementById('costing-colours') || {}).textContent || '{}');
   var money = function (n) { return new Intl.NumberFormat('en-CA', { style: 'currency', currency: 'CAD' }).format(n); };
   var set = function (sel, html) { var el = form.querySelector(sel); if (el) el.innerHTML = html; };
 
   function recalc() {
     var inputs = {}, disc = {}, laser = {};
-    form.querySelectorAll('[data-in]').forEach(function (el) { inputs[el.getAttribute('data-in')] = el.value; });
+    form.querySelectorAll('[data-in]').forEach(function (el) { inputs[el.getAttribute('data-in')] = el.type === 'checkbox' ? (el.checked ? 1 : 0) : el.value; });
     var res0 = window.Costing.cleanInputs(inputs);
     form.querySelectorAll('[data-ov]').forEach(function (el) {
       el.placeholder = String(res0.discount);
@@ -38,6 +39,8 @@
     set('[data-t="marginPct"]', t.marginPct.toFixed(1) + '%');
     set('[data-t="avgPerSqIn"]', money(t.avgPerSqIn) + '/sq in');
     set('[data-t="laserMin"]', (t.laserMin / 60).toFixed(2) + ' h');
+    set('[data-t="materialPerSqIn"]', money(t.materialPerSqIn));
+    set('[data-o="nest"]', C.nestSVG(res, colours));
   }
   form.addEventListener('input', recalc);
   form.addEventListener('submit', function (e) {
