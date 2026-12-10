@@ -115,6 +115,20 @@ function createMailer(cfg) {
     });
   }
 
+  /** The priced quote and proof from the back-office cost calculator, with the approval link. */
+  async function sendQuote({ quote, pdf, totals, message = '' }) {
+    const money = (n) => new Intl.NumberFormat('en-CA', { style: 'currency', currency: 'CAD' }).format(n);
+    const url = `${cfg.baseUrl}/approve/${quote.token}`;
+    const rows = [['Subtotal', money(totals.subtotal)], ...(totals.shipping ? [['Shipping', money(totals.shipping)]] : []), [totals.taxLabel, money(totals.tax)], ['Total (CAD)', money(totals.total)]];
+    await send({
+      to: quote.customer.email, replyTo: cfg.shopEmail || undefined,
+      subject: `${cfg.brand}: your quote ${quote.number} - ${money(totals.total)}`,
+      text: `Hello ${quote.customer.name},\n\nYour quote and proof sheet for ${quote.number} are attached.\n${message ? '\n' + message + '\n' : ''}\n${rows.map(([k, v]) => `${k}: ${v}`).join('\n')}\n\nPlease check the proof (spelling, sizes, colours, mounting) and the price. To approve both, open:\n${url}\n\nIf anything needs changing, reply to this email.\n\n${cfg.brand}`,
+      html: `<p>Hello ${esc(quote.customer.name)},</p><p>Your quote and proof sheet for <b>${esc(quote.number)}</b> are attached.</p>${message ? `<p>${esc(message).replace(/\n/g, '<br>')}</p>` : ''}<table cellpadding="4">${rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td><b>${esc(v)}</b></td></tr>`).join('')}</table><p>Please check the proof (spelling, sizes, colours, mounting) and the price.</p><p><a href="${esc(url)}">Review and approve this quote</a></p><p>If anything needs changing, reply to this email.</p><p>${esc(cfg.brand)}</p>`,
+      attachments: [{ filename: `Quote-${quote.number}.pdf`, content: pdf, contentType: 'application/pdf' }]
+    });
+  }
+
   async function sendInvoice({ quote, invoice, pdf }) {
     const money = (n) => new Intl.NumberFormat('en-CA', { style: 'currency', currency: 'CAD' }).format(n);
     await send({
@@ -126,7 +140,7 @@ function createMailer(cfg) {
     });
   }
 
-  return { sendQuoteEmails, sendApprovalNotice, sendPasswordReset, sendStatusUpdate, sendInvoice, live, mode };
+  return { sendQuoteEmails, sendApprovalNotice, sendPasswordReset, sendStatusUpdate, sendQuote, sendInvoice, live, mode };
 }
 
 module.exports = { createMailer };

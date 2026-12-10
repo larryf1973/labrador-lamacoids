@@ -57,6 +57,7 @@ function openDb(dir) {
     tax_label TEXT NOT NULL, tax_rate REAL NOT NULL, tax REAL NOT NULL, total REAL NOT NULL,
     due_date TEXT, status TEXT NOT NULL DEFAULT 'unpaid', paid_at TEXT, emailed_at TEXT
   );
+  CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL);
   CREATE INDEX IF NOT EXISTS idx_jobs_user ON jobs(user_id);
   CREATE INDEX IF NOT EXISTS idx_events_quote ON events(quote_number);
   CREATE INDEX IF NOT EXISTS idx_invoices_quote ON invoices(quote_number);
@@ -72,6 +73,7 @@ function openDb(dir) {
   addCol('quotes', 'tracking', "TEXT NOT NULL DEFAULT '{}'");       // carrier, number, shippedAt
   addCol('quotes', 'admin_notes', "TEXT NOT NULL DEFAULT ''");
   addCol('quotes', 'updated_at', 'TEXT');
+  addCol('quotes', 'costing', "TEXT NOT NULL DEFAULT '{}'");        // back-office cost calculator: inputs, per-item discounts, results
 
   const tx = (fn) => (...args) => {
     db.exec('BEGIN');
@@ -81,7 +83,7 @@ function openDb(dir) {
   // ---------------- quotes ----------------
   const parseQuote = (r) => r && {
     ...r, customer: P(r.customer, {}), delivery: P(r.delivery, {}), items: P(r.items, []),
-    application: P(r.application, {}), final: P(r.final, {}), tracking: P(r.tracking, {})
+    application: P(r.application, {}), final: P(r.final, {}), tracking: P(r.tracking, {}), costing: P(r.costing, {})
   };
   const createQuote = tx((q) => {
     const token = crypto.randomBytes(32).toString('hex');
@@ -113,6 +115,13 @@ function openDb(dir) {
   const events = (number) => db.prepare('SELECT * FROM events WHERE quote_number = ? ORDER BY id').all(number);
   const updateQuoteAdmin = (number, { final, tracking, adminNotes }) =>
     db.prepare('UPDATE quotes SET final = ?, tracking = ?, admin_notes = ?, updated_at = ? WHERE number = ?').run(J(final), J(tracking), adminNotes, now(), number);
+
+  const setCosting = (number, costing) => db.prepare('UPDATE quotes SET costing = ?, updated_at = ? WHERE number = ?').run(J(costing), now(), number);
+  const setFinal = (number, final) => db.prepare('UPDATE quotes SET final = ?, updated_at = ? WHERE number = ?').run(J(final), now(), number);
+
+  // ---------------- settings (back-office defaults, e.g. last-used cost inputs) ----------------
+  const getSetting = (key, dflt = null) => { const r = db.prepare('SELECT value FROM settings WHERE key = ?').get(key); return r ? P(r.value, dflt) : dflt; };
+  const setSetting = (key, value) => db.prepare('INSERT INTO settings (key, value, updated_at) VALUES (?,?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at').run(key, J(value), now());
 
   // ---------------- users & sessions ----------------
   const userById = (id) => db.prepare('SELECT * FROM users WHERE id = ?').get(id);
@@ -177,7 +186,7 @@ function openDb(dir) {
     // quotes (create/byNumber/byToken/list/setStatus kept under their old names too)
     create: createQuote, createQuote, byNumber: quoteByNumber, quoteByNumber,
     byToken: (t) => parseQuote(db.prepare('SELECT * FROM quotes WHERE token = ?').get(t)),
-    list: listQuotes, listQuotes, statusCounts, setStatus, addEvent, events, updateQuoteAdmin,
+    list: listQuotes, listQuotes, statusCounts, setStatus, addEvent, events, updateQuoteAdmin, setCosting, setFinal, getSetting, setSetting,
     quotesForUser: (userId) => db.prepare('SELECT number, status FROM quotes WHERE user_id = ?').all(userId),
     // users
     userById, userByEmail, createUser, updateUser, setPassword, setReset, userByReset, listUsers,

@@ -27,13 +27,18 @@ Website at **labrador-lamacoids.biglandventures.ca**. Customers design lamacoid 
 - **Quote form:** contact details, plus questions about the application and environment (purpose, indoor/outdoor, UV, temperature, exposure, mounting surface, hazardous location, standard, needed-by date).
 - **On submit:**
   - the quote is saved with a number such as `Q20261206-0001`
-  - a PDF proof sheet is built: a cover page with customer details, application answers and an order summary, then one section per tag type with each tag drawn at actual size and its full specifications
+  - a PDF proof sheet is built: a cover page with customer details, application answers and an order summary, then one section per tag type with each tag and its full specifications. Tags that fit a letter page are drawn at 1:1; larger ones are drawn at the next standard scale that fits (1:1.25, 1:1.5, 1:2, 1:2.5, 1:3, 1:4 ...). The scale and a 1 in check bar are printed under every drawing.
   - **you** receive an email with the details, the PDF and the quote data (JSON)
   - the **customer** receives the PDF and an "approve artwork" link (turn this off with `SEND_CUSTOMER_COPY=false`)
 - **Back office at `/admin`** (ADMIN_USER / ADMIN_PASS):
   - quotes and orders, with filters by status and a search box
   - each order page shows the customer, application answers and tags (with drawings), and lets you set your price, shipping, tax, status (New → Reviewing → Quoted → Approved → In production → Shipped → Completed, or Cancelled), carrier and tracking number, internal notes, and an optional email to the customer
   - **Invoices:** create one from an order's totals (numbered `INV-2026-0001`), view the PDF, email it to the customer, mark it paid or void it. The invoice list shows the amount outstanding.
+  - **Cost calculator** on each order page (back office only; costs and mark-up never reach the public site or the customer):
+    - inputs per job: 2-ply acrylic $/sq in (1/16" and 1/8"), adhesive backing $/sq in, waste allowance %, labour rate $/h, labour minutes per tag and per sq in, mark-up % on cost, item discount % (job-wide, or per item), and a design/setup fee per job
+    - each field opens with the values you used last (stored on the server, so any computer you sign in from gets them)
+    - per tag: material, labour, cost, suggested price (cost x (1 + mark-up)), final price after discount, final $/sq in, and the website estimate for comparison; job totals with gross profit and margin
+    - **Create customer quote** saves the price as your price, builds a quote-and-proof PDF (prices only), sets the status to Quoted, and emails the customer the PDF with an approval link. The approval page shows the priced items and totals. Invoices created afterwards use the quoted unit prices and setup fee.
   - **Customers:** registered accounts and their quote counts.
   - **Production file for LightBurn:** on each order page, **Download SVG** nests all the order's tags (each repeated by its quantity) on a laser sheet. The file is in millimetres with text converted to outlines. Black fill is engrave; red hairline is cut (outline, holes, slots, button holes). Orders too big for one sheet get one download per sheet. Sheet size is set by `LASER_SHEET_IN` (default `19x12`, width x height in inches, width along the laser's X axis). Raster logos come in as images; SVG logos come in their own colours, so check their layer. PDF artwork shows as a blue dashed box (set to no output) for you to import by hand.
 

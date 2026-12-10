@@ -14,6 +14,7 @@ const { createAuth, hashPassword } = require('./auth');
 const { createAccountRouter } = require('./accounts');
 const { createAdminRouter } = require('./admin');
 const { createUploads } = require('./uploads');
+const { orderTotals } = require('./status');
 const { esc } = engine;
 
 const NUMBER_RE = /^Q\d{8}-\d{4,}$/;
@@ -200,9 +201,27 @@ function createApp(cfg = baseConfig) {
     const q = TOKEN_RE.test(req.params.token) ? db.byToken(req.params.token) : null;
     if (!q) return res.status(404).send(page('Not found', '<h2>Link not found</h2>'));
     if (q.status === 'approved') return res.send(page('Approved', `<h2>Artwork already approved</h2><p>Quote ${esc(q.number)}.</p>`));
-    res.send(page('Approve artwork', `<h2>Approve artwork for quote ${esc(q.number)}</h2>
+    // A priced quote from the back office: show the prices and the quote PDF before the approve button.
+    const quoted = q.status === 'quoted' && q.costing && q.costing.publishedAt && fs.existsSync(path.join(proofDir, `${q.number}-quote.pdf`));
+    let priced = '';
+    if (quoted) {
+      const money = (n) => new Intl.NumberFormat('en-CA', { style: 'currency', currency: 'CAD' }).format(n);
+      const ev = engine.evaluate(q.items, cfg.limits), rows = q.costing.rows || [], t = orderTotals(q, cfg.homeProvince);
+      const tr = ev.items.map((it, i) => (it.ok && rows[i] ? `<tr><td>${i + 1}. ${esc(engine.TYPE_NAMES[it.design.type])}<br><small>${esc(engine.activeLines(it.design).map((l) => l.text).join(' / '))}</small></td><td>${it.design.qty}</td><td>${money(rows[i].unit)}</td><td>${money(rows[i].line)}</td></tr>` : '')).join('');
+      const tot = [...(q.costing.inputs && q.costing.inputs.setupFee > 0 ? [['Design / setup', q.costing.inputs.setupFee]] : []), ['Subtotal', t.subtotal], ...(t.shipping ? [['Shipping', t.shipping]] : []), [t.taxLabel, t.tax], ['Total (CAD)', t.total]]
+        .map(([k, v]) => `<tr><td colspan="3" style="text-align:right">${esc(k)}</td><td><b>${money(v)}</b></td></tr>`).join('');
+      priced = `<table><tr><th>Item</th><th>Qty</th><th>Unit</th><th>Line</th></tr>${tr}${tot}</table>
+        <p><a href="/approve/${esc(req.params.token)}/quote.pdf" target="_blank" rel="noopener">Open the quote and proof sheet (PDF)</a></p>`;
+    }
+    res.send(page(quoted ? 'Approve quote' : 'Approve artwork', `<h2>${quoted ? 'Quote' : 'Approve artwork for quote'} ${esc(q.number)}</h2>${priced}
       <p>Please confirm you have checked the proof sheet (spelling, sizes, colours, mounting)${q.status === 'quoted' ? ' and the quoted price' : ''}. ${q.status === 'quoted' ? '' : 'The final price is confirmed separately.'}</p>
       <form method="post"><button>${q.status === 'quoted' ? 'I approve this quote and artwork' : 'I approve this artwork'}</button></form>`));
+  });
+  app.get('/approve/:token/quote.pdf', (req, res) => {
+    const q = TOKEN_RE.test(req.params.token) ? db.byToken(req.params.token) : null;
+    const file = q && path.join(proofDir, `${q.number}-quote.pdf`);
+    if (!q || !fs.existsSync(file)) return res.status(404).send(page('Not found', '<h2>Quote not found</h2>'));
+    res.type('application/pdf').set('Content-Disposition', `inline; filename="Quote-${q.number}.pdf"`).send(fs.readFileSync(file));
   });
   app.post('/approve/:token', express.urlencoded({ extended: false }), async (req, res) => {
     const q = TOKEN_RE.test(req.params.token) ? db.byToken(req.params.token) : null;
