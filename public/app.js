@@ -200,6 +200,7 @@ async function loadConfig() {
     if (c.rates) {
       const f = (n) => '$' + n.toFixed(2);
       $('rateText').textContent = c.rates.text;
+      $('adhRate').textContent = `(adds ${f(c.rates.adhesive)} per sq in to the price)`;   // from src/pricing.json
     }
     applyConfig();
   } catch (e) { /* keep defaults */ }
