@@ -519,12 +519,18 @@ function importCSV(text) {
 function proofSheet() {
   if (!items.length) { alert('Add at least one item first.'); return; }
   const w = window.open('', '_blank'); if (!w) { alert('Allow pop-ups to open the proof sheet.'); return; }
+  // Letter page with 0.5 in margins: 7.5 x 10 in, less room for each item's heading and caption.
+  const MAX_W = 7.5, MAX_H = 8.5;
   const body = items.map((it, i) => {
-    const info = describe(it.d);
-    return `<section><h3>${i + 1}. ${esc(info.kind)} — qty ${it.d.qty}</h3>${plateSVG(it.d, info.L)}
+    const info = describe(it.d), L = info.L;
+    const sc = G.drawingScale(L.W, L.H, MAX_W, MAX_H);
+    const svg = plateSVG(it.d, L).replace(/width="[^"]*in" height="[^"]*in"/, `width="${(L.W * sc.scale).toFixed(4)}in" height="${(L.H * sc.scale).toFixed(4)}in"`);
+    const bar = `<svg width="${sc.scale}in" height="0.12in" viewBox="0 0 1 0.12" preserveAspectRatio="none" style="display:inline-block;vertical-align:middle;margin:0 6px 0 0"><path d="M0 0V0.12M0 0.06H1M1 0V0.12" stroke="#000" stroke-width="0.02" vector-effect="non-scaling-stroke" fill="none"/></svg>`;
+    return `<section><h3>${i + 1}. ${esc(info.kind)} — qty ${it.d.qty}</h3>${svg}
+      <p class="sc ${sc.scale < 1 ? 'red' : ''}">${bar}<span class="mut">1 in${sc.scale < 1 ? ' at ' + G.ratioText(sc.ratio) : ''}</span> · <b>${esc(G.scaleNote(sc))}</b></p>
       <p>${esc(info.size)} · ${esc(info.thick)} · ${esc(info.col)} · ${esc(info.mount || (it.d.button + ' mm button hole'))}${it.d.adhesive ? ' · adhesive' : ''}${it.d.ref ? ' · Ref: ' + esc(it.d.ref) : ''}</p></section>`;
   }).join('');
-  w.document.write(`<!doctype html><title>Proof sheet</title><style>body{font:14px system-ui,Arial;margin:24px}section{break-inside:avoid;margin-bottom:22px}svg{display:block;margin:6px 0}p{margin:4px 0;color:#444}</style><h2>${esc(CONFIG.brand)} — proof sheet</h2><p>Drawn at actual size. Draft only; not approved for production. The official proof sheet with full specifications is emailed after you request a quote.</p>${body}`);
+  w.document.write(`<!doctype html><title>Proof sheet</title><style>@page{size:letter;margin:0.5in}body{font:14px system-ui,Arial;margin:0}section{break-inside:avoid;margin-bottom:22px}svg{display:block;margin:6px 0}p{margin:4px 0;color:#444}p.sc{font-size:12px;color:#1b5e20}p.sc.red{color:#b3261e}p.sc svg{display:inline-block}.mut{color:#666;font-weight:400}</style><h2>${esc(CONFIG.brand)} — draft proof sheet</h2><p>Tags that fit on letter paper are drawn at actual size (1:1); larger tags are drawn to the scale shown under each one. Draft only; not approved for production. The official proof sheet with full specifications is emailed after you request a quote.</p>${body}`);
   w.document.close();
   setTimeout(() => w.print(), 400);
 }
@@ -551,19 +557,37 @@ function buildPayload() {
     website: $('hpWebsite').value
   };
 }
+/** Checks the quote form; every missing or invalid required field is outlined in red. Returns the message to show. */
 function validateQuote() {
-  if (!items.length) return 'Add at least one item to your list.';
-  if (!val('cName')) return 'Enter your name.';
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(val('cEmail'))) return 'Enter a valid email address.';
+  document.querySelectorAll('#quoteForm .invalid').forEach((el) => el.classList.remove('invalid'));
+  const bad = [];
+  const need = (id, ok) => { if (!ok) bad.push($(id)); };
+  need('cName', !!val('cName'));
+  need('cEmail', /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(val('cEmail')));
+  need('aPurpose', !!val('aPurpose'));
+  ['aLocation', 'aSunlight', 'aTemperature', 'aSurface', 'aHazardous'].forEach((id) => need(id, !!val(id)));
   if (document.querySelector('input[name=deliv]:checked').value === 'ship') {
-    if (!val('sStreet') || !val('sCity') || !val('sProv')) return 'Complete the shipping address.';
-    if (!/^[A-Za-z]\d[A-Za-z][ -]?\d[A-Za-z]\d$/.test(val('sPostal'))) return 'Enter a valid Canadian postal code.';
+    need('sStreet', !!val('sStreet')); need('sCity', !!val('sCity')); need('sProv', !!val('sProv'));
+    need('sPostal', /^[A-Za-z]\d[A-Za-z][ -]?\d[A-Za-z]\d$/.test(val('sPostal')));
   }
-  if (!val('aPurpose')) return 'Tell us what the tags will be used for.';
-  if (!val('aLocation') || !val('aSunlight') || !val('aTemperature') || !val('aSurface') || !val('aHazardous')) return 'Please answer the application questions marked *.';
-  if (!$('cConsent').checked) return 'Please confirm the estimate acknowledgement.';
+  if (!$('cConsent').checked) bad.push($('cConsent').closest('label'));
+  bad.forEach((el) => el.classList.add('invalid'));
+  if (!items.length) return 'Add at least one item to your list.';
+  if (bad.length) {
+    const first = bad[0];
+    first.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    if (first.focus) first.focus({ preventScroll: true });
+    return `Please complete the ${bad.length === 1 ? 'field' : bad.length + ' fields'} outlined in red.`;
+  }
   return '';
 }
+// Clear the red outline as soon as a field is filled in.
+document.addEventListener('input', (e) => { const el = e.target.closest && e.target.closest('.invalid, label.invalid'); if (el) el.classList.remove('invalid'); });
+document.addEventListener('change', (e) => {
+  const t = e.target;
+  if (t.classList && t.classList.contains('invalid') && t.value) t.classList.remove('invalid');
+  if (t.id === 'cConsent' && t.checked) t.closest('label').classList.remove('invalid');
+});
 async function submitQuote(e) {
   e.preventDefault();
   const msg = $('submitMsg');
@@ -689,6 +713,10 @@ function init() {
   ['dragover', 'drop'].forEach((ev) => window.addEventListener(ev, (e) => { if (!e.target.closest || !e.target.closest('.drop')) e.preventDefault(); }));
   $('unitsMM').addEventListener('change', () => { units = $('unitsMM').checked ? 'mm' : 'in'; applyUnits(); });
   $('btnProof').addEventListener('click', proofSheet);
+  // "Needed by": open the calendar when the box is clicked, not only on the small icon.
+  const nb = $('aNeededBy');
+  nb.min = new Date().toISOString().slice(0, 10);
+  nb.addEventListener('click', () => { try { nb.showPicker(); } catch (e) { /* older browsers: native behaviour */ } });
   $('btnExport').addEventListener('click', exportCSV);
   $('btnTemplate').addEventListener('click', () => download('lamacoid-template.csv', CSV_HEAD.join(',') + '\r\n"MAIN PANEL|480V",3,1,1,"White / Black",0.051,2,"MCC-01"', 'text/csv'));
   $('btnImport').addEventListener('click', () => $('fileImport').click());

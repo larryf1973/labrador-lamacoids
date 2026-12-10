@@ -14,6 +14,7 @@ const { buildProofPDF } = require('./proof');
 const { buildInvoicePDF } = require('./invoice');
 const { buildLightBurn } = require('./lightburn');
 const costing = require('./costing');
+const { laserGeom } = require('./laser');
 
 const { esc } = engine;
 const NUMBER_RE = /^Q\d{8}-\d{4,}$/;
@@ -49,8 +50,13 @@ button.pri{background:var(--blue);border-color:var(--blue);color:#fff;font-weigh
 .thumb svg{max-width:130px;height:auto;display:block}.flash{background:#e6f4ea;color:#1b5e20;padding:8px 12px;border-radius:6px;margin-bottom:12px}
 .err{background:#fdecea;color:#b3261e}.chk{display:flex;gap:6px;align-items:center;color:var(--ink);font-size:14px}.chk input{width:auto}
 .stat{font-size:22px;font-weight:700}
-.cost-in{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:4px 14px}.cost-in label span{color:var(--ink)}
-.cost-in .u{display:flex;align-items:center;gap:6px}.cost-in .u em{font-style:normal;color:var(--mut);white-space:nowrap;font-size:12px}
+.cost-in{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px 18px;border:1px solid var(--line);border-radius:8px;padding:8px 12px 10px;margin:0 0 12px;align-items:end}
+.cost-in legend{font-weight:600;color:var(--blue);padding:0 6px}
+.cost-in label{display:flex;flex-direction:column;justify-content:flex-end;margin:0;height:100%}
+.cost-in label .lb{min-height:2.9em;display:flex;align-items:flex-end;line-height:1.3}
+.cost-in label.chk{flex-direction:row;align-items:center;justify-content:flex-start;align-self:end;min-height:36px;height:auto}
+.cost-in .u{display:grid;grid-template-columns:1fr 62px;align-items:center;gap:6px;margin-top:3px}.cost-in .u input{text-align:right;height:34px}
+.cost-in .u em{font-style:normal;color:var(--mut);white-space:nowrap;font-size:12px}
 table.cost td,table.cost th{white-space:nowrap}table.cost input{width:70px;padding:3px 5px;text-align:right}
 table.cost .k{background:#f6f9fb}table.cost tfoot td{font-weight:700;border-top:2px solid var(--line)}
 .sum{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:10px 0}.sum div{background:#f6f9fb;border-radius:6px;padding:6px 10px}.sum b{display:block;font-size:16px}`;
@@ -59,7 +65,7 @@ const r2 = costing.r2;
 const now = () => new Date().toISOString();
 /** What the cost calculator needs about each tag. Area is the bounding rectangle, as in the website pricing. */
 const costItems = (ev) => ev.items.map((it) => (it.ok
-  ? { w: it.L.W, h: it.L.H, combo: it.design.combo, areaSqIn: it.L.W * it.L.H, adhesive: it.design.adhesive, qty: it.design.qty, webUnit: it.unit }
+  ? { w: it.L.W, h: it.L.H, combo: it.design.combo, areaSqIn: it.L.W * it.L.H, laser: laserGeom(it.design, it.L), adhesive: it.design.adhesive, qty: it.design.qty, webUnit: it.unit }
   : { w: 0, h: 0, combo: '', areaSqIn: 0, adhesive: false, qty: 0, webUnit: 0 }));
 
 function createAdminRouter({ db, cfg, mailer, describeApplication, uploads }) {
@@ -215,7 +221,7 @@ function createAdminRouter({ db, cfg, mailer, describeApplication, uploads }) {
           <label>Tax name<input name="taxLabel" value="${esc(t.taxLabel)}"></label>
           <label>Tax rate %<input name="taxRate" inputmode="decimal" value="${(t.taxRate * 100).toFixed(2).replace(/\.?0+$/, '')}"></label>
         </div>
-        <p class="mut" style="margin-top:0">Current totals: subtotal ${money(t.subtotal)}${t.shipping ? ` + shipping ${money(t.shipping)}` : ''} + ${esc(t.taxLabel)} ${money(t.tax)} = <b>${money(t.total)}</b>. Default tax is set from the ship-to province (pickup uses ${esc(cfg.homeProvince)}); confirm rates with the CRA.</p>
+        <p class="mut" style="margin-top:0">Current totals: subtotal ${money(t.subtotal)}${t.shipping ? ` + shipping ${money(t.shipping)}` : ''} + ${esc(t.taxLabel)} ${money(t.tax)} = <b>${money(t.total)}</b>. Tax defaults to 0% because you are a small supplier and not GST/HST registered. Once registered, set CHARGE_TAX=true in Render and the default follows the ship-to province (pickup uses ${esc(cfg.homeProvince)}); confirm rates with the CRA.</p>
         <div class="row">
           <label>Carrier<input name="carrier" value="${esc(tr.carrier || '')}" placeholder="e.g. Canada Post"></label>
           <label>Tracking number<input name="trackingNumber" value="${esc(tr.number || '')}"></label>
@@ -252,36 +258,42 @@ function createAdminRouter({ db, cfg, mailer, describeApplication, uploads }) {
     const fmt = (n, d = 2) => (Number.isFinite(n) ? n.toFixed(d) : '');
     const first = !c.saved.inputs && !db.getSetting(COST_KEY);
     const locked = ['approved', 'in_production', 'shipped', 'completed'].includes(q.status);
-    const inputs = costing.FIELDS.map(([k, label, unit, max, dflt, kind]) => kind === 'bool'
-      ? `<label class="chk" style="align-self:end"><input type="checkbox" name="c_${k}" data-in="${k}" value="1" ${c.inputs[k] ? 'checked' : ''}> ${esc(label)}</label>`
-      : `<label>${esc(label)}<span class="u"><input name="c_${k}" data-in="${k}" inputmode="decimal" value="${fmt(c.inputs[k], k === 'adhesive' || k === 'gap' || k === 'margin' ? 4 : 2).replace(/\.?0+$/, '') || '0'}" data-max="${max}"><em>${esc(unit)}</em></span></label>`).join('');
+    const field = ([k, label, unit, max, dflt, kind]) => (kind === 'bool'
+      ? `<label class="chk"><input type="checkbox" name="c_${k}" data-in="${k}" value="1" ${c.inputs[k] ? 'checked' : ''}> ${esc(label)}</label>`
+      : `<label><span class="lb">${esc(label)}</span><span class="u"><input name="c_${k}" data-in="${k}" inputmode="decimal" value="${fmt(c.inputs[k], 4).replace(/\.?0+$/, '') || '0'}" data-max="${max}"><em>${esc(unit)}</em></span></label>`);
+    const GROUPS = [
+      ['Material: 1.3 mm 2-ply ABS sheets', ['sheetCost', 'sheetL', 'sheetW', 'gap', 'margin', 'adhesive', 'fullSheet']],
+      ['Laser: Omtech Polar, engrave and cut 1.3 mm 2-ply ABS', ['laserRate', 'engSpeed', 'engPower', 'engInterval', 'overscan', 'cutSpeed', 'cutPower', 'cutPasses', 'tagOverhead', 'laserCal']],
+      ['Labour and pricing', ['labourRate', 'setupHours', 'adminHours', 'markup', 'discount']]
+    ];
+    const inputs = GROUPS.map(([title, keys]) => `<fieldset class="cost-in"><legend>${esc(title)}</legend>${keys.map((k) => field(costing.FIELDS.find((f) => f[0] === k))).join('')}</fieldset>`).join('');
     const rows = ev.items.map((it, i) => {
       const x = res.rows[i];
       if (!it.ok) return `<tr><td>${i + 1}</td><td colspan="13" class="err">${esc(it.error)}</td></tr>`;
       return `<tr><td>${i + 1}</td><td>${esc(engine.TYPE_NAMES[it.design.type].replace(' (push-button / light)', ''))}<br><span class="mut">${it.L.W.toFixed(3)} x ${it.L.H.toFixed(3)} in, ${engine.STOCK.label}${it.design.adhesive ? ', adhesive' : ''}</span></td>
         <td class="r">${x.areaSqIn.toFixed(2)}</td><td class="r">${x.qty}</td>
         <td class="r" data-o="material-${i}">${money(x.material)}</td>
-        <td class="r"><input name="l_${i}" data-ovl="${i}" inputmode="decimal" placeholder="${fmt(c.inputs.laserMin).replace(/\.?0+$/, '') || '0'}" value="${c.overrides.laserMin[i] != null ? c.overrides.laserMin[i] : ''}" title="Laser minutes per tag. Blank = job default"></td>
+        <td class="r"><input name="l_${i}" data-ovl="${i}" inputmode="decimal" placeholder="${fmt(x.laserCalcMin)}" data-calc="${i}" value="${c.overrides.laserMin[i] != null ? c.overrides.laserMin[i] : ''}" title="Calculated from the laser settings. Type a number to override for this item."></td>
         <td class="r" data-o="laser-${i}">${money(x.laser)}</td><td class="r" data-o="setup-${i}">${money(x.setup)}</td>
         <td class="r k" data-o="cost-${i}">${money(x.cost)}</td><td class="r" data-o="suggested-${i}">${money(x.suggested)}</td>
         <td class="r"><input name="d_${i}" data-ov="${i}" inputmode="decimal" placeholder="${fmt(c.inputs.discount).replace(/\.?0+$/, '') || '0'}" value="${c.overrides.discount[i] != null ? c.overrides.discount[i] : ''}" title="Blank = job discount"></td>
         <td class="r k" data-o="unit-${i}"><b>${money(x.unit)}</b></td><td class="r" data-o="perSqIn-${i}">${money(x.perSqIn)}</td>
         <td class="r" data-o="line-${i}">${money(x.line)}</td><td class="r mut">${money(x.webUnit)}</td></tr>`;
     }).join('');
-    const sum = [['setup', 'Design + setup labour'], ['cost', 'Total cost'], ['list', 'Suggested (list)'], ['discount', 'Discount'], ['subtotal', 'Quote subtotal (net)'], ['profit', 'Gross profit']]
+    const sum = [['designSetup', 'Design + setup labour'], ['admin', 'Order admin labour'], ['cost', 'Total cost'], ['list', 'Suggested (list)'], ['discount', 'Discount'], ['subtotal', 'Quote subtotal (net)'], ['profit', 'Gross profit']]
       .map(([k, l]) => `<div>${esc(l)}<b data-t="${k}">${money(t[k])}</b></div>`).join('')
       + `<div>Gross margin<b data-t="marginPct">${t.marginPct.toFixed(1)}%</b></div><div>Average net price<b data-t="avgPerSqIn">${money(t.avgPerSqIn)}/sq in</b></div><div>Laser time, whole order<b data-t="laserMin">${(t.laserMin / 60).toFixed(2)} h</b></div>`;
     return `<form class="card" id="costing" method="post" action="/admin/quotes/${esc(q.number)}/costing">
       <h2>Cost calculator (back office only)</h2>
       ${first ? '<p class="flash">First use: enter your costs, labour and mark-up. They are remembered and filled in on the next job.</p>' : `<p class="mut" style="margin-top:0">${c.saved.inputs ? `Saved for this quote${c.saved.savedAt ? ' ' + esc(c.saved.savedAt.slice(0, 16).replace('T', ' ')) + ' UTC' : ''}.` : 'Filled in with the values used on your last job.'}${c.saved.publishedAt ? ` Customer quote sent ${esc(c.saved.publishedAt.slice(0, 16).replace('T', ' '))} UTC.` : ''}</p>`}
-      <div class="cost-in">${inputs}</div>
-      <div style="overflow-x:auto"><table class="cost"><thead><tr><th>#</th><th>Item</th><th class="r">Area sq in</th><th class="r">Qty</th><th class="r">Material /tag</th><th class="r">Laser min /tag</th><th class="r">Laser /tag</th><th class="r">Design + setup /tag</th><th class="r">Cost /tag</th><th class="r">Suggested /tag</th><th class="r">Discount %</th><th class="r">Final /tag</th><th class="r">Final $/sq in</th><th class="r">Line</th><th class="r">Website est. /tag</th></tr></thead>
+      <div>${inputs}</div>
+      <div style="overflow-x:auto"><table class="cost"><thead><tr><th>#</th><th>Item</th><th class="r">Area sq in</th><th class="r">Qty</th><th class="r">Material /tag</th><th class="r">Laser min /tag</th><th class="r">Laser /tag</th><th class="r">Setup + admin /tag</th><th class="r">Cost /tag</th><th class="r">Suggested /tag</th><th class="r">Discount %</th><th class="r">Final /tag</th><th class="r">Final $/sq in</th><th class="r">Line</th><th class="r">Website est. /tag</th></tr></thead>
         <tbody>${rows}</tbody></table></div>
       <div class="sum">${sum}</div>
       <h2 style="margin-top:14px">Material use by sheet colour</h2>
       <p class="mut" style="margin-top:0">Tags are nested one sheet colour at a time, using each tag's overall size; numbers are item numbers. Material cost is the sheet price per sq in (<span data-t="materialPerSqIn">${money(t.materialPerSqIn)}</span>) times each tag's area, or, with <i>Charge for full sheets</i> ticked, every sheet used, shared over that colour's tags by area.</p>
       <div data-o="nest">${costing.nestSVG(res, engine.COMBOS)}</div>
-      <p class="mut">Mark-up is on cost: a ${fmt(c.inputs.markup, 0)}% mark-up is a ${(c.inputs.markup / (100 + c.inputs.markup) * 100).toFixed(1)}% margin before discount. Material comes from the sheet price and nesting below. Design and setup labour is shared across the tags in proportion to each tag's area (overall width x height, as on the website). For laser time, use the LightBurn time estimate for one tag at your engrave and cut settings. Shipping and tax come from <i>Update order</i> above; set shipping there first.</p>
+      <p class="mut">Mark-up is on cost: a ${fmt(c.inputs.markup, 0)}% mark-up is a ${(c.inputs.markup / (100 + c.inputs.markup) * 100).toFixed(1)}% margin before discount. Material comes from the sheet price and nesting below. Design, setup and admin labour is shared across the tags in proportion to each tag's area (overall width x height, as on the website). Laser minutes are calculated from the settings above: engrave lines = letter height / line interval, each line (text width + 2 x overscan) / speed; cut = cut length x passes / cut speed; plus the per-tag allowance. Compare a few jobs with LightBurn's estimate or a stopwatch and set the calibration factor to match. Type a number in an item's laser box to override it. Shipping and tax come from <i>Update order</i> above; set shipping there first.</p>
       <label>Message to the customer with the quote (optional)<textarea name="message" rows="2"></textarea></label>
       <div class="row" style="margin-top:8px"><button name="action" value="save">Save pricing</button>
         <button class="ok" name="action" value="publish" ${locked ? 'disabled title="Already approved"' : ''}>Create customer quote</button></div>

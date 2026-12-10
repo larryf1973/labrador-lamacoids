@@ -35,8 +35,9 @@ Website at **labrador-lamacoids.biglandventures.ca**. Customers design lamacoid 
   - each order page shows the customer, application answers and tags (with drawings), and lets you set your price, shipping, tax, status (New → Reviewing → Quoted → Approved → In production → Shipped → Completed, or Cancelled), carrier and tracking number, internal notes, and an optional email to the customer
   - **Invoices:** create one from an order's totals (numbered `INV-2026-0001`), view the PDF, email it to the customer, mark it paid or void it. The invoice list shows the amount outstanding.
   - **Cost calculator** on each order page (back office only; costs and mark-up never reach the public site or the customer):
-    - inputs per job: 1.3 mm 2-ply ABS sheet price ($/sheet) and sheet size (L x W in), a "charge for full sheets" option, tag spacing and sheet edge margin, adhesive backing $/sq in, laser machine rate $/h, laser minutes per tag (job default, or per item from the LightBurn estimate), labour rate $/h, design and setup hours for the order, mark-up % on cost, item discount % (job-wide, or per item)
-    - design and setup labour is spread over the tags in proportion to each tag's area
+    - inputs per job: 1.3 mm 2-ply ABS sheet price ($/sheet) and sheet size (L x W in), a "charge for full sheets" option, tag spacing and sheet edge margin, adhesive backing $/sq in, laser machine rate $/h, Omtech Polar engrave and cut settings for 1.3 mm ABS (speeds, line interval, overscan, cut passes, per-tag travel time, a calibration factor; power is recorded but does not change time), labour rate $/h, design and setup hours and order admin hours for the order, mark-up % on cost, item discount % (job-wide, or per item)
+    - design, setup and admin labour is spread over the tags in proportion to each tag's area
+    - laser minutes per tag are calculated: engrave lines (letter height / line interval) x (text width + 2 x overscan) / engrave speed, plus cut length x passes / cut speed, plus travel time, x the calibration factor. Arrows and logos count as their boxes; curved ring text is estimated. Any item can be overridden by typing minutes
     - tags are nested on sheets one stock colour at a time (shelf packing, long side along the sheet length), with a to-scale drawing of each sheet and its % used. Material is the sheet price per sq in x tag area, or with "full sheets" ticked, every sheet used shared over that colour's tags by area
     - each field opens with the values you used last (stored on the server, so any computer you sign in from gets them)
     - per tag: material, laser, share of setup, cost, suggested price (cost x (1 + mark-up)), final price after discount, final $/sq in, and the website estimate for comparison; job totals with gross profit and margin
@@ -68,7 +69,7 @@ All layout and drawing code is in **one file, `public/geometry.js`**. The browse
 | `HOME_PROVINCE` | `NL` | sets the tax on pickup orders |
 | `INVOICE_DUE_DAYS` | `30` | |
 
-Tax defaults to GST/HST by ship-to province (NL 15%, NS 14%, ON 13%, NB/PE 15%, other provinces 5% GST). You can change the rate on each order. PST/QST are not handled. Confirm current rates and whether you need to register with the CRA.
+Tax defaults to **0%** (small supplier, not GST/HST registered); invoices, quotes and emails then show no tax line. Once registered, set `CHARGE_TAX=true` in Render and tax defaults to GST/HST by ship-to province (NL 15%, NS 14%, ON 13%, NB/PE 15%, other provinces 5% GST). You can change the rate on each order. PST/QST are not handled. Confirm current rates and whether you need to register with the CRA.
 
 ## Run on your own computer (optional)
 Needs Node.js 22.13 or newer.
@@ -81,7 +82,7 @@ Needs Node.js 22.13 or newer.
 With no email settings, emails are saved as `.eml` files in `data/outbox/`, so you can test without sending anything.
 
 ## Known limits
-- Prices are estimates before HST and shipping. You confirm the final quote by email. There are no payments, shipping rates or customer accounts.
+- Prices are estimates before shipping. You confirm the final quote by email. There are no payments, shipping rates or customer accounts.
 - The keyway (anti-rotation notch) sizes are typical values: 22 mm uses a 3.2 × 1.7 mm notch, 30 mm uses 4.8 × 3.2 mm. Check them against the manufacturer's cut-out drawing for the operators.
 - The pipe colour classes are a reference only. Confirm them against the standard your customer's site uses.
 - English only.

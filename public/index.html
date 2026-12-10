@@ -305,7 +305,7 @@
       <thead><tr><th>Preview</th><th>Details</th><th class="num">Qty</th><th class="num">Unit</th><th class="num">Line</th><th></th></tr></thead>
       <tbody id="listBody"></tbody>
     </table>
-    <div class="tot hide" id="totRow"><span>Estimated subtotal (before HST &amp; shipping)</span><b id="subtotal">$0.00</b></div>
+    <div class="tot hide" id="totRow"><span>Estimated subtotal (before shipping)</span><b id="subtotal">$0.00</b></div>
     <div class="row" style="margin-top:10px">
       <button id="btnProof">Print / save draft proof sheet</button>
       <button id="btnClear">Clear list</button>
@@ -351,7 +351,7 @@
         <label>Hazardous (classified) location? *
           <select id="aHazardous"><option value="">Choose…</option><option value="no">No</option><option value="yes">Yes</option><option value="unsure">Not sure</option></select>
         </label>
-        <label>Needed by<input type="date" id="aNeededBy"></label>
+        <label>Needed by<input type="date" id="aNeededBy" placeholder="yyyy-mm-dd" aria-label="Needed by date (opens a calendar)"></label>
       </div>
       <div class="note" style="margin-top:6px">Exposure (tick all that apply)</div>
       <div class="checks" id="aExposure">
@@ -375,12 +375,12 @@
     <div id="shipFields" class="hide">
       <div class="row">
         <label>Ship-to name<input type="text" id="sName" maxlength="120"></label>
-        <label>Street address<input type="text" id="sStreet" maxlength="160" autocomplete="street-address"></label>
+        <label>Street address *<input type="text" id="sStreet" maxlength="160" autocomplete="street-address"></label>
       </div>
       <div class="row">
-        <label>City<input type="text" id="sCity" maxlength="80"></label>
-        <label>Province<select id="sProv"></select></label>
-        <label>Postal code<input type="text" id="sPostal" maxlength="7" placeholder="A1A 1A1"></label>
+        <label>City *<input type="text" id="sCity" maxlength="80"></label>
+        <label>Province *<select id="sProv"></select></label>
+        <label>Postal code *<input type="text" id="sPostal" maxlength="7" placeholder="A1A 1A1"></label>
       </div>
     </div>
     <div class="hp" aria-hidden="true"><label>Website<input type="text" id="hpWebsite" tabindex="-1" autocomplete="off"></label></div>

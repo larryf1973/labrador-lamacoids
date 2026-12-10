@@ -62,7 +62,7 @@ function buildInvoicePDF({ cfg, invoice, quote }) {
     };
     tot('Subtotal', money(invoice.subtotal));
     if (invoice.shipping) tot('Shipping', money(invoice.shipping));
-    tot(`${invoice.tax_label} ${(invoice.tax_rate * 100).toFixed(invoice.tax_rate * 100 % 1 ? 2 : 0)}%`, money(invoice.tax));
+    if (invoice.tax_rate > 0 || invoice.tax) tot(`${invoice.tax_label} ${(invoice.tax_rate * 100).toFixed(invoice.tax_rate * 100 % 1 ? 2 : 0)}%`, money(invoice.tax));
     doc.moveTo(left + W - 280, y).lineTo(left + W, y).strokeColor('#333').lineWidth(0.8).stroke(); y += 6;
     tot('Total (CAD)', money(invoice.total), true);
     if (invoice.status === 'paid') { doc.fillColor(green).font('Helvetica-Bold').fontSize(14).text(`PAID ${invoice.paid_at ? invoice.paid_at.slice(0, 10) : ''}`, left, y - 30); doc.fillColor('#000'); }
