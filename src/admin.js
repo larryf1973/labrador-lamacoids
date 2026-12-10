@@ -44,17 +44,18 @@ a{color:var(--blue)}.mut{color:var(--mut)}.grid{display:grid;grid-template-colum
 .tabs a{display:inline-block;margin:0 6px 6px 0;padding:5px 10px;border:1px solid var(--line);border-radius:6px;text-decoration:none;background:#fff}
 .tabs a.on{background:var(--green);border-color:var(--green);color:#fff}
 form.inline{display:inline}input,select,textarea{font:inherit;padding:6px 8px;border:1px solid var(--line);border-radius:5px;width:100%}
-label{display:block;font-size:12.5px;color:var(--mut);margin-bottom:8px}.row{display:flex;gap:10px;flex-wrap:wrap}.row>label{flex:1;min-width:140px}
+label{display:block;font-size:12.5px;color:var(--mut);margin-bottom:8px}.row{display:flex;gap:10px 14px;flex-wrap:wrap;align-items:flex-end}
+.row>label{flex:1 1 0;min-width:max(140px,min-content);white-space:nowrap}.row>label>input,.row>label>select{display:block;margin-top:3px}
 button{font:inherit;padding:7px 14px;border-radius:6px;border:1px solid var(--line);background:#fff;cursor:pointer}
 button.pri{background:var(--blue);border-color:var(--blue);color:#fff;font-weight:600}button.ok{background:var(--green);border-color:var(--green);color:#fff}
 .thumb svg{max-width:130px;height:auto;display:block}.flash{background:#e6f4ea;color:#1b5e20;padding:8px 12px;border-radius:6px;margin-bottom:12px}
 .err{background:#fdecea;color:#b3261e}.chk{display:flex;gap:6px;align-items:center;color:var(--ink);font-size:14px}.chk input{width:auto}
 .stat{font-size:22px;font-weight:700}
-.cost-in{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px 18px;border:1px solid var(--line);border-radius:8px;padding:8px 12px 10px;margin:0 0 12px;align-items:end}
+.cost-in{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px 22px;border:1px solid var(--line);border-radius:8px;padding:8px 12px 10px;margin:0 0 12px;align-items:end}
 .cost-in legend{font-weight:600;color:var(--blue);padding:0 6px}
 .cost-in label{display:flex;flex-direction:column;justify-content:flex-end;margin:0;height:100%}
-.cost-in label .lb{min-height:2.9em;display:flex;align-items:flex-end;line-height:1.3}
-.cost-in label.chk{flex-direction:row;align-items:center;justify-content:flex-start;align-self:end;min-height:36px;height:auto}
+.cost-in label .lb{white-space:nowrap;line-height:1.3}
+.cost-in label.chk{flex-direction:row;align-items:center;justify-content:flex-start;align-self:end;min-height:34px;height:auto;white-space:nowrap}
 .cost-in .u{display:grid;grid-template-columns:1fr 62px;align-items:center;gap:6px;margin-top:3px}.cost-in .u input{text-align:right;height:34px}
 .cost-in .u em{font-style:normal;color:var(--mut);white-space:nowrap;font-size:12px}
 table.cost td,table.cost th{white-space:nowrap}table.cost input{width:70px;padding:3px 5px;text-align:right}
@@ -216,7 +217,7 @@ function createAdminRouter({ db, cfg, mailer, describeApplication, uploads }) {
         <h2>Update order</h2>
         <div class="row">
           <label>Status<select name="status">${statusOpts}</select></label>
-          <label>Your price, before tax (blank = website estimate ${money(q.subtotal)})<input name="subtotal" inputmode="decimal" value="${Number.isFinite(f.subtotal) ? f.subtotal.toFixed(2) : ''}"></label>
+          <label>Your price (blank = estimate ${money(q.subtotal)})<input name="subtotal" inputmode="decimal" value="${Number.isFinite(f.subtotal) ? f.subtotal.toFixed(2) : ''}"></label>
           <label>Shipping<input name="shipping" inputmode="decimal" value="${Number.isFinite(f.shipping) ? f.shipping.toFixed(2) : ''}" placeholder="0.00"></label>
           <label>Tax name<input name="taxLabel" value="${esc(t.taxLabel)}"></label>
           <label>Tax rate %<input name="taxRate" inputmode="decimal" value="${(t.taxRate * 100).toFixed(2).replace(/\.?0+$/, '')}"></label>
@@ -258,15 +259,27 @@ function createAdminRouter({ db, cfg, mailer, describeApplication, uploads }) {
     const fmt = (n, d = 2) => (Number.isFinite(n) ? n.toFixed(d) : '');
     const first = !c.saved.inputs && !db.getSetting(COST_KEY);
     const locked = ['approved', 'in_production', 'shipped', 'completed'].includes(q.status);
+    const HINTS = {
+      sheetCost: 'Price of one 1.3 mm 2-ply ABS sheet', fullSheet: 'Charge every sheet used to this order, offcut included',
+      gap: 'Spacing between tags on the sheet', laserRate: 'Machine rate for the Omtech Polar',
+      engPower: 'Recorded for reference; power does not change the time', cutPower: 'Recorded for reference; power does not change the time',
+      overscan: 'Extra travel at each end of an engrave line', tagOverhead: 'Travel and pierce time per tag',
+      laserCal: 'Actual time / calculated time; set from a few timed jobs', setupHours: 'Design and setup hours for the order, spread over the tags by area',
+      adminHours: 'Order admin hours, spread over the tags by area', discount: 'Applies to all items unless set per item below'
+    };
     const field = ([k, label, unit, max, dflt, kind]) => (kind === 'bool'
-      ? `<label class="chk"><input type="checkbox" name="c_${k}" data-in="${k}" value="1" ${c.inputs[k] ? 'checked' : ''}> ${esc(label)}</label>`
-      : `<label><span class="lb">${esc(label)}</span><span class="u"><input name="c_${k}" data-in="${k}" inputmode="decimal" value="${fmt(c.inputs[k], 4).replace(/\.?0+$/, '') || '0'}" data-max="${max}"><em>${esc(unit)}</em></span></label>`);
+      ? `<label class="chk" title="${esc(HINTS[k] || '')}"><input type="checkbox" name="c_${k}" data-in="${k}" value="1" ${c.inputs[k] ? 'checked' : ''}> ${esc(label)}</label>`
+      : `<label title="${esc(HINTS[k] || '')}"><span class="lb">${esc(label)}</span><span class="u"><input name="c_${k}" data-in="${k}" inputmode="decimal" value="${fmt(c.inputs[k], 4).replace(/\.?0+$/, '') || '0'}" data-max="${max}"><em>${esc(unit)}</em></span></label>`);
     const GROUPS = [
       ['Material: 1.3 mm 2-ply ABS sheets', ['sheetCost', 'sheetL', 'sheetW', 'gap', 'margin', 'adhesive', 'fullSheet']],
       ['Laser: Omtech Polar, engrave and cut 1.3 mm 2-ply ABS', ['laserRate', 'engSpeed', 'engPower', 'engInterval', 'overscan', 'cutSpeed', 'cutPower', 'cutPasses', 'tagOverhead', 'laserCal']],
       ['Labour and pricing', ['labourRate', 'setupHours', 'adminHours', 'markup', 'discount']]
     ];
-    const inputs = GROUPS.map(([title, keys]) => `<fieldset class="cost-in"><legend>${esc(title)}</legend>${keys.map((k) => field(costing.FIELDS.find((f) => f[0] === k))).join('')}</fieldset>`).join('');
+    const NOTES = {
+      'Laser: Omtech Polar, engrave and cut 1.3 mm 2-ply ABS': 'Power is recorded for reference and does not change the time. Calibration factor = actual time / calculated time.',
+      'Labour and pricing': 'Design, setup and admin hours are for the whole order and are spread over the tags by area. Discount applies to every item unless set per item below.'
+    };
+    const inputs = GROUPS.map(([title, keys]) => `<fieldset class="cost-in"><legend>${esc(title)}</legend>${keys.map((k) => field(costing.FIELDS.find((f) => f[0] === k))).join('')}${NOTES[title] ? `<p class="mut" style="grid-column:1/-1;margin:0;font-size:12.5px">${esc(NOTES[title])}</p>` : ''}</fieldset>`).join('');
     const rows = ev.items.map((it, i) => {
       const x = res.rows[i];
       if (!it.ok) return `<tr><td>${i + 1}</td><td colspan="13" class="err">${esc(it.error)}</td></tr>`;

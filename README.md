@@ -21,7 +21,7 @@ Website at **labrador-lamacoids.biglandventures.ca**. Customers design lamacoid 
 - **Material:** 1.3 mm (0.051") two-ply ABS only, in six colour pairs: White/Black, Black/White, Red/White, Yellow/Black, Blue/White and Green/White. No bevelled edges.
 - **Live price** as the customer designs. Pricing runs on the server only (`src/pricing.json`):
   - engraved 1.3 mm ABS: $1.40 per sq in
-  - plus $0.50 per sq in when adhesive backing is chosen
+  - plus $0.07 per sq in when adhesive backing is chosen (the rate is not shown next to the checkbox)
   - area = overall width × height. Round, octagon and ring tags use their bounding rectangle.
   - holes, tie-wrap slots and radius corners are free. No minimums and no quantity breaks.
 - **Quote form:** contact details, plus questions about the application and environment (purpose, indoor/outdoor, UV, temperature, exposure, mounting surface, hazardous location, standard, needed-by date).

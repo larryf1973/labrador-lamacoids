@@ -200,7 +200,6 @@ async function loadConfig() {
     if (c.rates) {
       const f = (n) => '$' + n.toFixed(2);
       $('rateText').textContent = c.rates.text;
-      $('adhRate').textContent = `(+${f(c.rates.adhesive)}/sq in)`;
     }
     applyConfig();
   } catch (e) { /* keep defaults */ }

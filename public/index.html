@@ -141,7 +141,7 @@
 
   <div class="card only" data-only="nameplate,pipe">
     <h2 class="step">Text</h2>
-    <div class="lnhead"><span>Text</span><span>Scale text</span><span>Style</span></div>
+    <div class="lnhead"><span>Text</span><span>Scale</span><span>Style</span></div>
     <div class="lines" id="lines"></div>
     <button id="addLine" class="sm">+ Line</button>
     <div class="row" style="margin-top:12px">
@@ -215,10 +215,8 @@
 
   <div class="card">
     <h2 class="step">Options</h2>
+    <p class="note" style="margin:-4px 0 10px">Material: 1.3 mm (0.051") two-ply ABS</p>
     <div class="row">
-      <label>Material
-        <input value="1.3 mm two-ply ABS" readonly tabindex="-1" aria-readonly="true">
-      </label>
       <label id="lblMount">Mounting
         <select data-k="mount"><option value="none">None (adhesive or loose)</option><option value="holes">Screw holes</option><option value="rivets">Rivet holes</option><option value="tie">Tie-wrap slots</option></select>
       </label>
@@ -252,7 +250,7 @@
       </div>
       <p class="note" id="tieNote"></p>
     </div>
-    <label class="inline" style="margin-top:6px"><input type="checkbox" data-k="adhesive"> Adhesive back <span id="adhRate"></span></label>
+    <label class="inline" style="margin-top:6px"><input type="checkbox" data-k="adhesive"> Adhesive back</label>
     <div class="refbox">
       <div class="subhead">Matching an existing tag? <span class="note">(optional)</span></div>
       <div class="drop small" id="refDrop" tabindex="0" role="button" aria-label="Add a photo of the existing tag">
