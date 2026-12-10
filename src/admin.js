@@ -9,7 +9,8 @@ const path = require('path');
 const crypto = require('crypto');
 const express = require('express');
 const engine = require('./engine');
-const { STATUSES, KEYS, adminLabel, customerLabel, orderTotals, taxFor } = require('./status');
+const { STATUSES, KEYS, adminLabel, customerLabel, orderTotals, taxFor, isLocked } = require('./status');
+const Markup = require('../public/markup');
 const { buildProofPDF } = require('./proof');
 const { buildInvoicePDF } = require('./invoice');
 const { buildLightBurn } = require('./lightburn');
@@ -38,7 +39,7 @@ th{font-size:12px;color:var(--mut);text-transform:uppercase}td.r,th.r{text-align
 a{color:var(--blue)}.mut{color:var(--mut)}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px}
 .kv td:first-child{color:var(--mut);width:40%}
 .pill{display:inline-block;padding:2px 8px;border-radius:10px;font-size:12px;background:#e8edf2;white-space:nowrap}
-.s-new,.s-proof_sent{background:#fff1c2}.s-reviewing{background:#e3ecff}.s-quoted{background:#efe3ff}.s-approved{background:#d8f2e0}
+.s-new,.s-proof_sent{background:#fff1c2}.s-reviewing{background:#e3ecff}.s-quoted{background:#efe3ff}.s-changes_requested{background:#ffe0cc}.s-approved{background:#d8f2e0}
 .s-in_production{background:#d3ecf7}.s-shipped{background:#cfeee0}.s-completed{background:#e2e6ea}.s-cancelled{background:#f6d9d6}
 .s-paid{background:#d8f2e0}.s-unpaid{background:#fff1c2}.s-void{background:#eee}
 .tabs a{display:inline-block;margin:0 6px 6px 0;padding:5px 10px;border:1px solid var(--line);border-radius:6px;text-decoration:none;background:#fff}
@@ -51,6 +52,8 @@ button.pri{background:var(--blue);border-color:var(--blue);color:#fff;font-weigh
 .thumb svg{max-width:130px;height:auto;display:block}.flash{background:#e6f4ea;color:#1b5e20;padding:8px 12px;border-radius:6px;margin-bottom:12px}
 .err{background:#fdecea;color:#b3261e}.chk{display:flex;gap:6px;align-items:center;color:var(--ink);font-size:14px}.chk input{width:auto}
 .stat{font-size:22px;font-weight:700}
+.mk-row{display:flex;flex-wrap:wrap;gap:14px}.mk-fig{margin:6px 0}.mk-fig figcaption{font-size:12px;color:var(--mut);margin-bottom:3px}.mk-draw{position:relative}.mk-draw>svg:first-child{display:block;width:100%;height:auto}
+.req{border-left:4px solid #d0021b;padding:2px 12px;margin:8px 0;background:#fffafa}.mk-notes{margin:6px 0 8px;padding-left:18px}.mk-notes li{list-style:none}
 .cost-in{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px 22px;border:1px solid var(--line);border-radius:8px;padding:8px 12px 10px;margin:0 0 12px;align-items:end}
 .cost-in legend{font-weight:600;color:var(--blue);padding:0 6px}
 .cost-in label{display:flex;flex-direction:column;justify-content:flex-end;margin:0;height:100%}
@@ -124,7 +127,7 @@ function createAdminRouter({ db, cfg, mailer, describeApplication, uploads }) {
     const status = KEYS.includes(req.query.status) ? req.query.status : '';
     const q = line(req.query.q, 80);
     const counts = db.statusCounts();
-    const open = ['new', 'proof_sent', 'reviewing', 'quoted', 'approved', 'in_production'].reduce((s, k) => s + (counts[k] || 0), 0);
+    const open = ['new', 'proof_sent', 'reviewing', 'quoted', 'changes_requested', 'approved', 'in_production'].reduce((s, k) => s + (counts[k] || 0), 0);
     const unpaid = db.listInvoices().filter((i) => i.status === 'unpaid');
     const rows = db.listQuotes({ status, q }).map((x) => {
       const t = orderTotals({ ...x, delivery: {} }, cfg.homeProvince);
@@ -161,7 +164,7 @@ function createAdminRouter({ db, cfg, mailer, describeApplication, uploads }) {
   r.get('/quotes/:number/proof.pdf', async (req, res) => {
     const q = getQuote(req, res); if (!q) return;
     const file = path.join(proofDir, `${q.number}.pdf`);
-    const pdf = fs.existsSync(file) ? fs.readFileSync(file) : await buildProofPDF({ brand: cfg.brand, quote: q, evaluated: engine.evaluate(q.items, cfg.limits), appRows: describeApplication(q.application), loadUpload: uploads.load });
+    const pdf = fs.existsSync(file) ? fs.readFileSync(file) : await buildProofPDF(proofArgs(q, engine.evaluate(q.items, cfg.limits)));
     res.type('application/pdf').send(pdf);
   });
 
@@ -170,6 +173,85 @@ function createAdminRouter({ db, cfg, mailer, describeApplication, uploads }) {
     const file = path.join(proofDir, `${q.number}-quote.pdf`);
     if (!fs.existsSync(file)) return res.status(404).send(page('No quote', 'quotes', '<h1>No customer quote has been created yet</h1>'));
     res.type('application/pdf').set('Content-Disposition', `inline; filename="Quote-${q.number}.pdf"`).send(fs.readFileSync(file));
+  });
+
+  // ---------------- proof revisions, customer mark-up and the approval lock ----------------
+  const fmtAt = (iso) => new Date(iso).toLocaleString('en-CA', { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'America/Toronto' });
+  const REV_KIND = { request: 'Changes requested', revision: 'Revised proof issued', approved: 'Approved and locked', copied: 'Copied from another quote' };
+  const proofArgs = (q, ev, extra = {}) => ({ brand: cfg.brand, quote: q, evaluated: ev, appRows: describeApplication(q.application), loadUpload: uploads.load, revisions: db.revisions(q.number), ...extra });
+
+  function markedUp(ev, marks) {
+    const by = Markup.numbered(marks);
+    return Object.keys(by).map((k) => {
+      const it = ev.items[k];
+      if (!it || !it.ok) return '';
+      const px = Math.round(Math.min(560, Math.max(220, it.L.W * 90)));   // drawing width on screen
+      return `<figure class="mk-fig"><figcaption>Item ${+k + 1}: ${esc(engine.activeLines(it.design).map((l) => l.text).join(' / '))}</figcaption><div class="mk-draw" style="width:min(100%,${px}px)">${engine.plateSVG(it.design, it.L)}${Markup.overlaySVG(by[k], it.L.W, it.L.H, { r: 11 * it.L.W / px })}</div></figure>`;
+    }).join('');
+  }
+  function revisionsCard(q, ev) {
+    const revs = db.revisions(q.number), rev = q.revision || 'A', locked = isLocked(q.status);
+    const open = revs.filter((x) => x.kind === 'request' && x.status === 'open');
+    const reqs = open.map((x) => {
+      const notes = x.marks.map((m, i) => `<li><b>${i + 1}.</b> Item ${m.item + 1}${m.ax != null ? ' (arrow)' : ''}: ${esc(m.text)}</li>`).join('');
+      return `<div class="req"><p><b>${esc(x.by)}</b> asked for changes to <b>Rev ${esc(x.rev)}</b> on ${esc(fmtAt(x.at))}</p>
+        <div class="mk-row">${markedUp(ev, x.marks)}</div>${notes ? `<ol class="mk-notes">${notes}</ol>` : ''}${x.note ? `<p><b>General comments:</b> ${esc(x.note)}</p>` : ''}</div>`;
+    }).join('');
+    const log = revs.map((x) => `<tr><td>Rev ${esc(x.rev)}</td><td>${esc(fmtAt(x.at))}</td><td>${esc(REV_KIND[x.kind] || x.kind)}${x.kind === 'request' ? ` <span class="pill">${esc(x.status)}</span>` : ''}</td><td>${esc(x.by)}</td><td>${esc(x.note)}${x.marks.length ? ` <span class="mut">(${x.marks.length} note${x.marks.length > 1 ? 's' : ''} on the proof)</span>` : ''}</td></tr>`).join('');
+    const issued = revs.filter((x) => x.kind === 'revision').length;
+    const action = locked
+      ? `<p class="err" style="padding:6px 10px;border-radius:6px">Rev ${esc(rev)} was approved by the customer. The design is locked; a change needs a new quote.</p>
+         <form method="post" action="/admin/quotes/${esc(q.number)}/copy"><button class="pri">Start a new quote from this design</button> <span class="mut">Copies the customer, application and tags into a new quote (Rev A) for you to edit and price.</span></form>`
+      : `<p><a href="/?editQuote=${esc(q.number)}" target="_blank" rel="noopener"><button type="button" class="pri">Edit design and issue Rev ${esc(Markup.nextRev(rev))}</button></a>
+         <span class="mut">Opens the designer with this quote's tags. Save there to issue Rev ${esc(Markup.nextRev(rev))} and rebuild the proof, then use Create customer quote below to send it.</span></p>`;
+    return `<div class="card"><h2>Proof revisions &amp; change requests</h2>
+      <p>Current proof: <b>Rev ${esc(rev)}</b> · ${issued} revision${issued === 1 ? '' : 's'} issued${cfg.freeRevisions ? ` · ${cfg.freeRevisions} included in the price` : ' · no revision limit'}</p>
+      ${reqs || '<p class="mut">No open change requests.</p>'}
+      ${action}
+      ${log ? `<h3 style="font-size:13px;margin:14px 0 6px">Change log</h3><table><tr><th>Rev</th><th>When (Toronto)</th><th>What</th><th>By</th><th>Notes</th></tr>${log}</table>` : ''}</div>`;
+  }
+
+  /** The quote's tags for the designer's back-office edit mode. */
+  r.get('/quotes/:number/items.json', (req, res) => {
+    const q = getQuote(req, res); if (!q) return;
+    const rev = q.revision || 'A';
+    const requests = db.revisions(q.number).filter((x) => x.kind === 'request' && x.status === 'open')
+      .map((x) => ({ rev: x.rev, at: x.at, by: x.by, comment: x.note, notes: x.marks.map((m, i) => ({ n: i + 1, item: m.item + 1, text: m.text })) }));
+    res.json({ number: q.number, revision: rev, nextRev: Markup.nextRev(rev), locked: isLocked(q.status), status: q.status, items: q.items, requests });
+  });
+  /** Save edited tags as the next proof revision (Rev B, C ...). Refused once the customer has approved. */
+  r.post('/quotes/:number/items', async (req, res) => {
+    const q = getQuote(req, res); if (!q) return;
+    if (isLocked(q.status)) return res.status(409).json({ error: `Rev ${q.revision || 'A'} is approved and locked. Start a new quote from this design instead.` });
+    const b = req.body || {};
+    if (!Array.isArray(b.items) || !b.items.length) return res.status(400).json({ error: 'Add at least one tag.' });
+    if (b.items.length > cfg.limits.maxItems) return res.status(400).json({ error: `Maximum ${cfg.limits.maxItems} items per quote.` });
+    const note = text(b.note, 1000);
+    if (!note) return res.status(400).json({ error: 'Describe what changed (it goes in the change log the customer sees).' });
+    const ev = engine.evaluate(b.items, cfg.limits, { upload: uploads.getRow });
+    const bad = ev.items.findIndex((i) => !i.ok);
+    if (bad >= 0) return res.status(422).json({ error: `Item ${bad + 1}: ${ev.items[bad].error}` });
+    const from = q.revision || 'A', rev = Markup.nextRev(from);
+    const asked = db.revisions(q.number).some((x) => x.kind === 'request' && x.status === 'open');
+    db.setRevisionItems(q.number, rev, ev.items.map((i) => i.design), ev.subtotal);
+    db.closeRequests(q.number, 'addressed');
+    db.addRevision(q.number, { rev, kind: 'revision', by: cfg.brand, note: asked ? `${note} (requested by customer)` : note, items: ev.items.map((i) => i.design), status: 'closed' });
+    // The old customer quote no longer matches the tags: re-price and send it again with Create customer quote.
+    if (q.costing && q.costing.publishedAt) db.setCosting(q.number, { ...q.costing, publishedAt: null, published: null });
+    try { fs.rmSync(path.join(proofDir, `${q.number}-quote.pdf`), { force: true }); } catch (e) { /* ignore */ }
+    const updated = db.quoteByNumber(q.number);
+    try { fs.writeFileSync(path.join(proofDir, `${q.number}.pdf`), await buildProofPDF(proofArgs(updated, ev))); } catch (e) { console.error(`[admin ${q.number}] proof PDF failed:`, e.message); }
+    db.setStatus(q.number, 'reviewing', { note: `Rev ${rev} prepared from Rev ${from}: ${note}`, byAdmin: true });
+    res.json({ ok: true, revision: rev, url: `/admin/quotes/${q.number}?msg=${encodeURIComponent(`Rev ${rev} saved and the proof rebuilt. Check the pricing, then use Create customer quote to send Rev ${rev} to the customer.`)}` });
+  });
+  /** After approval the design is locked: copy it into a new quote for the change. */
+  r.post('/quotes/:number/copy', (req, res) => {
+    const q = getQuote(req, res); if (!q) return;
+    const rec = db.createQuote({ customer: q.customer, delivery: q.delivery, application: q.application, items: q.items, subtotal: q.subtotal, ip: 'admin', userId: q.user_id, jobId: null });
+    db.addRevision(rec.number, { rev: 'A', kind: 'copied', by: cfg.brand, note: `Copied from ${q.number} Rev ${q.revision || 'A'} (approved and locked)`, status: 'closed' });
+    db.setStatus(rec.number, 'reviewing', { note: `Created from ${q.number} Rev ${q.revision || 'A'} for a change after approval`, byAdmin: true });
+    db.addEvent(q.number, `Change after approval: new quote ${rec.number} started from this design`);
+    back(res, `/admin/quotes/${rec.number}`, `New quote ${rec.number} created from ${q.number}. Edit the design, price it and send it to the customer.`);
   });
 
   // ---- LightBurn production file(s) ----
@@ -232,6 +314,7 @@ function createAdminRouter({ db, cfg, mailer, describeApplication, uploads }) {
         <label class="chk"><input type="checkbox" name="notify" value="1"> Email the customer about this update (status, price and tracking)</label>
         <div style="margin-top:10px"><button class="pri">Save</button></div>
       </form>
+      ${revisionsCard(q, ev)}
       ${costingCard(q, ev)}
       ${(() => {
         const lb = lightburnFor(q);
@@ -336,7 +419,7 @@ function createAdminRouter({ db, cfg, mailer, describeApplication, uploads }) {
       db.addEvent(q.number, `Pricing saved in cost calculator (subtotal ${money(result.totals.subtotal)})`);
       return back(res, url, 'Pricing saved. These values are now the defaults for the next job.');
     }
-    if (['approved', 'in_production', 'shipped', 'completed'].includes(q.status)) { db.setCosting(q.number, rec); return back(res, url, '!Pricing saved, but the customer has already approved this order. Change the status first to send a new quote.'); }
+    if (isLocked(q.status)) { db.setCosting(q.number, rec); return back(res, url, '!Pricing saved, but the customer has already approved this order and the design is locked. Use Start a new quote from this design for a change.'); }
     if (ev.items.some((i) => !i.ok)) { db.setCosting(q.number, rec); return back(res, url, '!Pricing saved, but some items have errors, so no quote was sent.'); }
     if (!(result.totals.subtotal > 0)) { db.setCosting(q.number, rec); return back(res, url, '!Pricing saved, but the quote total is $0.00. Enter your costs and mark-up first.'); }
 
@@ -346,7 +429,7 @@ function createAdminRouter({ db, cfg, mailer, describeApplication, uploads }) {
     const pricing = { rows: result.rows, totals, date: now() };
     let pdf;
     try {
-      pdf = await buildProofPDF({ brand: cfg.brand, quote: updated, evaluated: ev, appRows: describeApplication(updated.application), loadUpload: uploads.load, pricing });
+      pdf = await buildProofPDF(proofArgs(updated, ev, { pricing }));
     } catch (e) {
       console.error(`[admin ${q.number}] quote PDF failed:`, e);
       db.setCosting(q.number, rec);

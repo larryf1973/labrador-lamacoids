@@ -7,6 +7,7 @@ const STATUSES = [
   ['proof_sent', 'Proof sent', 'Quote requested'],          // older quotes only
   ['reviewing', 'Reviewing', 'Under review'],
   ['quoted', 'Quoted', 'Quote sent - awaiting your approval'],
+  ['changes_requested', 'Changes requested', 'Changes requested - we are revising your proof'],
   ['approved', 'Approved', 'Approved'],
   ['in_production', 'In production', 'In production'],
   ['shipped', 'Shipped / ready', 'Shipped / ready for pickup'],
@@ -17,6 +18,9 @@ const KEYS = STATUSES.map((s) => s[0]);
 const adminLabel = (k) => (STATUSES.find((s) => s[0] === k) || [k, k])[1];
 const customerLabel = (k) => (STATUSES.find((s) => s[0] === k) || [k, k, k])[2];
 const PAST = ['completed', 'cancelled'];
+// Once the customer approves, the design is locked: any change after that needs a new quote.
+const LOCKED = ['approved', 'in_production', 'shipped', 'completed'];
+const isLocked = (k) => LOCKED.includes(k);
 
 /*
  * GST/HST by province (combined rate). PST/QST are not included. Defaults only: the back office
@@ -35,7 +39,7 @@ function taxFor(quote, homeProvince = 'NL') {
   return { taxLabel: `${label} (${prov})`, taxRate: rate };
 }
 
-module.exports = { STATUSES, KEYS, adminLabel, customerLabel, PAST, TAX, taxFor };
+module.exports = { STATUSES, KEYS, adminLabel, customerLabel, PAST, LOCKED, isLocked, TAX, taxFor };
 
 const r2 = (n) => Math.round(n * 100) / 100;
 /** Final order figures: the back office's prices when set, otherwise the website estimate. */

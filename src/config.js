@@ -13,6 +13,9 @@ module.exports = {
   mailFrom: env.MAIL_FROM || '',
   // GST/HST: off by default (small supplier, not registered). Set CHARGE_TAX=true once registered.
   chargeTax: env.CHARGE_TAX === 'true',
+  // Proof revisions included in the price. 0 = unlimited (the default). When set, the approval page
+  // tells the customer once they have used them that further changes may be charged.
+  freeRevisions: Math.max(0, parseInt(env.FREE_REVISIONS, 10) || 0),
   homeProvince: (env.HOME_PROVINCE || 'NL').toUpperCase(),          // used for tax on pickup orders
   businessAddress: env.BUSINESS_ADDRESS || '',        // shown on invoices; separate lines with |
   gstNumber: env.GST_NUMBER || '',                    // GST/HST registration number for invoices (leave blank if not registered)

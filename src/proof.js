@@ -77,9 +77,10 @@ function specRows(it, priced = null) {
  *   { rows: [{ unit, line }], totals: orderTotals(...) }
  * Only net prices are printed: never costs, mark-up or discount.
  */
-function buildProofPDF({ brand, quote, evaluated, appRows = [], loadUpload = null, pricing = null }) {
+function buildProofPDF({ brand, quote, evaluated, appRows = [], loadUpload = null, pricing = null, revisions = [] }) {
+  const rev = quote.revision || 'A';
   return new Promise((resolve, reject) => {
-    const doc = new PDFDocument({ size: 'LETTER', margin: 50, bufferPages: true, info: { Title: `Proof ${quote.number}`, Author: brand } });
+    const doc = new PDFDocument({ size: 'LETTER', margin: 50, bufferPages: true, info: { Title: `Proof ${quote.number} Rev ${rev}`, Author: brand } });
     const chunks = [];
     doc.on('data', (c) => chunks.push(c));
     doc.on('end', () => resolve(Buffer.concat(chunks)));
@@ -111,7 +112,13 @@ function buildProofPDF({ brand, quote, evaluated, appRows = [], loadUpload = nul
 
     // ---- Cover ----
     doc.font('Helvetica-Bold').fontSize(20).fillColor('#0b3d6e').text(brand);
-    doc.font('Helvetica').fontSize(12).fillColor('#333').text(pricing ? `Quote and proof sheet - ${quote.number}` : `Proof sheet and specifications - quote ${quote.number}`);
+    doc.font('Helvetica').fontSize(12).fillColor('#333').text(pricing ? `Quote and proof sheet - ${quote.number} - Rev ${rev}` : `Proof sheet and specifications - quote ${quote.number} - Rev ${rev}`);
+    const yTitle = doc.y;
+    // Revision letter box, top right.
+    doc.save().roundedRect(left + pageW - 70, 50, 70, 34, 4).fillAndStroke('#0b3d6e', '#0b3d6e').restore();
+    doc.font('Helvetica').fontSize(7.5).fillColor('#fff').text('PROOF REVISION', left + pageW - 70, 54, { width: 70, align: 'center' });
+    doc.font('Helvetica-Bold').fontSize(14).text(`Rev ${rev}`, left + pageW - 70, 65, { width: 70, align: 'center' });
+    doc.x = left; doc.y = yTitle; doc.font('Helvetica').fontSize(12).fillColor('#333');
     doc.text(pricing ? `Quote date: ${(pricing.date || new Date().toISOString()).slice(0, 10)}  (requested ${quote.created_at.slice(0, 10)})` : `Date: ${quote.created_at.slice(0, 10)}`);
     doc.moveDown(0.5).fillColor('#b3261e').font('Helvetica-Bold').fontSize(10)
       .text('DRAFT - NOT APPROVED FOR PRODUCTION. Check spelling, sizes, colours, holes and mounting carefully before approving.');
@@ -123,6 +130,13 @@ function buildProofPDF({ brand, quote, evaluated, appRows = [], loadUpload = nul
       ['Delivery', dl.method === 'ship' ? `Ship to ${dl.name || c.name}, ${dl.street}, ${dl.city} ${dl.province} ${dl.postal}` : 'Pickup']]);
     if (appRows.length) { heading('Application and environment'); kv(appRows); }
     if (c.notes) { heading('Notes'); doc.font('Helvetica').fontSize(9.5).text(c.notes, { width: pageW }); }
+    // Change log: who asked for what, and which revision answered it.
+    const log = revisions.filter((r) => r.kind !== 'approved' || r.rev === rev);
+    if (log.some((r) => r.kind === 'revision' || r.kind === 'request')) {
+      heading('Revision history');
+      const what = { request: 'Changes requested', revision: 'Revised proof', approved: 'Approved', copied: 'Started from' };
+      kv(log.map((r) => [`Rev ${r.rev}  ${r.at.slice(0, 10)}`, `${what[r.kind] || r.kind} - ${r.by}${r.note ? ': ' + r.note : ''}${r.kind === 'request' && r.marks.length ? ` (${r.marks.length} note${r.marks.length > 1 ? 's' : ''} on the proof: ${r.marks.map((m, i) => `${i + 1}) item ${m.item + 1}: ${m.text}`).join('; ')})` : ''}`]), 110, 8.5);
+    }
 
     heading('Order summary');
     const cols = [[left, 24, '#'], [left + 24, 150, 'Type'], [left + 174, 120, 'Size (in)'], [left + 294, 50, 'Qty'], [left + 344, 80, 'Unit'], [left + 424, 88, 'Line']];
@@ -220,7 +234,7 @@ function buildProofPDF({ brand, quote, evaluated, appRows = [], loadUpload = nul
       doc.switchToPage(range.start + i);
       doc.page.margins.bottom = 0;
       doc.font('Helvetica').fontSize(8).fillColor('#777')
-        .text(`${brand} - quote ${quote.number} - page ${i + 1} of ${range.count}`, left, doc.page.height - 40, { width: pageW, align: 'center', lineBreak: false });
+        .text(`${brand} - quote ${quote.number} - Rev ${rev} - page ${i + 1} of ${range.count}`, left, doc.page.height - 40, { width: pageW, align: 'center', lineBreak: false });
     }
     doc.end();
   });
