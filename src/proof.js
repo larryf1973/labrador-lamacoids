@@ -12,17 +12,31 @@ const frac = (x) => {
   return (whole ? whole + ' ' : '') + n + '/' + d;
 };
 const mm = (inch) => `${(inch * 25.4).toFixed(1)} mm`;
+
+/*
+ * Drawing scale for a tag on a letter page. Full size (1:1) when the tag fits the printable area;
+ * otherwise the next standard reduction (1:1.25, 1:1.5, 1:2, 1:2.5 ...) that fits, so the scale
+ * printed under the drawing is a round ratio rather than an odd percentage.
+ */
+const STD_SCALES = [1.25, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10, 12.5, 15, 20, 25, 50];
+function drawingScale(wIn, hIn, maxWIn, maxHIn) {
+  const fit = Math.min(maxWIn / wIn, maxHIn / hIn);
+  if (fit >= 1) return { scale: 1, ratio: 1 };
+  const ratio = STD_SCALES.find((n) => 1 / n <= fit + 1e-9) || Math.ceil(1 / fit);
+  return { scale: 1 / ratio, ratio };
+}
+const ratioText = (n) => `1:${Number.isInteger(n) ? n : n.toFixed(2).replace(/0+$/, '')}`;
 const TYPE_ORDER = ['nameplate', 'pipe', 'valve', 'ring'];
 const SECTION = { nameplate: 'Panel tags / nameplates', pipe: 'Pipe labels', valve: 'Valve tags', ring: 'Ring tags (push-buttons and pilot lights)' };
 
 /** Specification rows for one evaluated item. */
-function specRows(it) {
+function specRows(it, priced = null) {
   const d = it.design, L = it.L;
   const text = engine.activeLines(d).map((l) => l.text).join('  /  ');
   const rows = [
     ['Overall size', `${frac(L.W)}" x ${frac(L.H)}"  (${mm(L.W)} x ${mm(L.H)})`],
     ['Priced area', `${it.areaSqIn.toFixed(2)} sq in`],
-    ['Material', `${d.thick === 0.0625 ? '1/16" (1.6 mm)' : '1/8" (3.2 mm)'} two-ply engraving laminate`],
+    ['Material', `${engine.STOCK.name} engraving stock`],
     ['Colour', `${engine.geo.comboLabel(d.combo)} (engraved letters on face colour)`],
     ['Text', engine.activeLines(d).map((l) => {
       const st = [l.b && 'bold', l.i && 'italic', l.u && 'underlined', l.inv && 'inverted (engraved box, letters in face colour)'].filter(Boolean);
@@ -60,15 +74,22 @@ function specRows(it) {
   if (d.logo) rows.push(['Logo / artwork', `${d.logo.name} - ${d.logoPos} the text, ${{ s: 'small', m: 'medium', l: 'large' }[d.logoSize]}, ${frac(L.logo ? L.logo.w : 0)}" x ${frac(L.logo ? L.logo.h : 0)}"; engraved in the letter colour${d.logo.kind === 'pdf' ? ' (PDF artwork reviewed separately)' : ''}`]);
   if (d.refPhoto) rows.push(['Reference photo', `${d.refPhoto.name} (supplied to match an existing tag)`]);
   if (d.ref) rows.push(['Your reference', d.ref]);
-  rows.push(['Quantity / price', `${d.qty} @ ${money(it.unit)} = ${money(it.line)}   ($${it.ratePerSqIn.toFixed(2)}/sq in)`]);
+  rows.push(priced
+    ? ['Quantity / price', `${d.qty} @ ${money(priced.unit)} = ${money(priced.line)}`]
+    : ['Quantity / price', `${d.qty} @ ${money(it.unit)} = ${money(it.line)}   ($${it.ratePerSqIn.toFixed(2)}/sq in)`]);
   return rows;
 }
 
 /**
  * Proof sheet PDF: cover page (customer, application, order summary) then one section per tag
- * type, each item drawn at actual size (scaled down only if wider than the page) with its specs.
+ * type, each item drawn at 1:1, or at a standard reduced scale when it will not fit on a letter
+ * page, with the scale printed under the drawing, then its specs.
+ *
+ * pricing (optional, from the back-office cost calculator) turns the estimate into a quote:
+ *   { rows: [{ unit, line }], totals: orderTotals(...) }
+ * Only net prices are printed: never costs, mark-up or discount.
  */
-function buildProofPDF({ brand, quote, evaluated, appRows = [], loadUpload = null }) {
+function buildProofPDF({ brand, quote, evaluated, appRows = [], loadUpload = null, pricing = null }) {
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({ size: 'LETTER', margin: 50, bufferPages: true, info: { Title: `Proof ${quote.number}`, Author: brand } });
     const chunks = [];
@@ -102,8 +123,8 @@ function buildProofPDF({ brand, quote, evaluated, appRows = [], loadUpload = nul
 
     // ---- Cover ----
     doc.font('Helvetica-Bold').fontSize(20).fillColor('#0b3d6e').text(brand);
-    doc.font('Helvetica').fontSize(12).fillColor('#333').text(`Proof sheet and specifications - quote ${quote.number}`);
-    doc.text(`Date: ${quote.created_at.slice(0, 10)}`);
+    doc.font('Helvetica').fontSize(12).fillColor('#333').text(pricing ? `Quote and proof sheet - ${quote.number}` : `Proof sheet and specifications - quote ${quote.number}`);
+    doc.text(pricing ? `Quote date: ${(pricing.date || new Date().toISOString()).slice(0, 10)}  (requested ${quote.created_at.slice(0, 10)})` : `Date: ${quote.created_at.slice(0, 10)}`);
     doc.moveDown(0.5).fillColor('#b3261e').font('Helvetica-Bold').fontSize(10)
       .text('DRAFT - NOT APPROVED FOR PRODUCTION. Check spelling, sizes, colours, holes and mounting carefully before approving.');
     doc.fillColor('#000');
@@ -126,10 +147,25 @@ function buildProofPDF({ brand, quote, evaluated, appRows = [], loadUpload = nul
     row(cols.map((x) => x[2]), true);
     const ordered = [];
     TYPE_ORDER.forEach((t) => evaluated.items.forEach((it, i) => { if (it.design.type === t) ordered.push({ it, n: i + 1 }); }));
-    ordered.forEach(({ it, n }) => row([n, engine.TYPE_NAMES[it.design.type].replace(' (push-button / light)', ''), `${frac(it.L.W)} x ${frac(it.L.H)}`, it.design.qty, money(it.unit), money(it.line)]));
+    const pr = (n) => (pricing ? pricing.rows[n - 1] : null);
+    ordered.forEach(({ it, n }) => row([n, engine.TYPE_NAMES[it.design.type].replace(' (push-button / light)', ''), `${frac(it.L.W)} x ${frac(it.L.H)}`, it.design.qty, money(pr(n) ? pr(n).unit : it.unit), money(pr(n) ? pr(n).line : it.line)]));
     doc.moveDown(0.3);
-    doc.font('Helvetica-Bold').fontSize(11).text(`Estimated subtotal: ${money(evaluated.subtotal)}  (before HST and shipping)`, left, doc.y, { width: pageW, align: 'right' });
-    doc.font('Helvetica').fontSize(8.5).fillColor('#555').text(`Pricing: ${engine.displayRates().text}. Area is the overall width x height of each tag. Holes and radius corners are included. This is an estimate; the final quote is confirmed after review.`, left, doc.y + 4, { width: pageW });
+    if (pricing) {
+      const t = pricing.totals, tot = [];
+      tot.push(['Subtotal', t.subtotal]);
+      if (t.shipping) tot.push(['Shipping', t.shipping]);
+      tot.push([t.taxLabel, t.tax], ['Total (CAD)', t.total]);
+      tot.forEach(([k, v], i) => {
+        ensure(14); const y = doc.y;
+        doc.font(i === tot.length - 1 ? 'Helvetica-Bold' : 'Helvetica').fontSize(i === tot.length - 1 ? 11 : 9.5)
+          .text(k, cols[3][0] - 120, y, { width: 200, align: 'right' }).text(money(v), cols[5][0], y, { width: cols[5][1] - 4, align: 'right' });
+        doc.y = y + 15; doc.x = left;
+      });
+      doc.font('Helvetica').fontSize(8.5).fillColor('#555').text(`Prices in Canadian dollars. Approve this quote and the artwork using the link in our email. Production starts after approval.`, left, doc.y + 4, { width: pageW });
+    } else {
+      doc.font('Helvetica-Bold').fontSize(11).text(`Estimated subtotal: ${money(evaluated.subtotal)}  (before HST and shipping)`, left, doc.y, { width: pageW, align: 'right' });
+      doc.font('Helvetica').fontSize(8.5).fillColor('#555').text(`Pricing: ${engine.displayRates().text}. Area is the overall width x height of each tag. Holes and radius corners are included. This is an estimate; the final quote is confirmed after review.`, left, doc.y + 4, { width: pageW });
+    }
     doc.fillColor('#000');
 
     // ---- One section per tag type ----
@@ -140,9 +176,11 @@ function buildProofPDF({ brand, quote, evaluated, appRows = [], loadUpload = nul
       heading(SECTION[t], 15);
       group.forEach(({ it, n }) => {
         const d = it.design, L = it.L;
-        const scale = Math.min(1, pageW / (L.W * 72), 4.5 * 72 / (L.H * 72));
+        // Largest drawing that fits a fresh page under the item title, with room for the scale note.
+        const maxH = (doc.page.height - doc.page.margins.top - 60 - 110) / 72;   // ~7.9 in, leaves room for the section heading
+        const { scale, ratio } = drawingScale(L.W, L.H, pageW / 72, maxH);
         const h = L.H * 72 * scale;
-        ensure(h + 230);
+        ensure(h + 230 <= maxH * 72 + 70 ? h + 230 : h + 70);
         doc.font('Helvetica-Bold').fontSize(11.5).text(`Item ${n}${d.ref ? ' - ' + d.ref : ''}`, left);
         doc.moveDown(0.3);
         const y = doc.y;
@@ -164,9 +202,18 @@ function buildProofPDF({ brand, quote, evaluated, appRows = [], loadUpload = nul
           } catch (e) { doc.rect(bx, by, bw, bh).dash(3, { space: 2 }).stroke(d.fg).undash(); }
         }
         doc.y = y + h + 4; doc.x = left;
-        doc.font('Helvetica-Oblique').fontSize(8).fillColor('#555').text(scale < 1 ? `Drawn at ${Math.round(scale * 100)}% of actual size.` : 'Drawn at actual size (print at 100%, no scaling).');
+        // Scale note and a 1 inch check bar drawn at the same scale as the tag.
+        const barY = doc.y + 3, barW = 72 * scale;
+        doc.save().lineWidth(0.8).strokeColor('#000').moveTo(left, barY).lineTo(left + barW, barY).stroke()
+          .moveTo(left, barY - 3).lineTo(left, barY + 3).moveTo(left + barW, barY - 3).lineTo(left + barW, barY + 3).stroke().restore();
+        doc.font('Helvetica').fontSize(7).fillColor('#555').text(`1 in (25.4 mm)${scale < 1 ? ` at ${ratioText(ratio)}` : ''}`, left + barW + 6, barY - 3, { lineBreak: false });
+        doc.x = left; doc.y = barY + 7;
+        doc.font('Helvetica-Bold').fontSize(8.5).fillColor(scale < 1 ? '#b3261e' : '#1b5e20')
+          .text(scale < 1
+            ? `SCALE ${ratioText(ratio)} (${+(scale * 100).toFixed(1)}% of actual size). Too large for letter paper at full size. Do not measure this drawing; use the dimensions below.`
+            : 'SCALE 1:1 (actual size). Print at 100% / "Actual size", not "Fit to page". Check the 1 in bar with a ruler.', left, doc.y, { width: pageW });
         doc.fillColor('#000').moveDown(0.3);
-        kv(specRows(it));
+        kv(specRows(it, pricing && pricing.rows[n - 1] ? pricing.rows[n - 1] : null));
         const photo = d.refPhoto && loadUpload ? loadUpload(d.refPhoto.id) : null;
         if (photo && ['png', 'jpg'].includes(photo.ext)) {
           ensure(130);
@@ -190,4 +237,4 @@ function buildProofPDF({ brand, quote, evaluated, appRows = [], loadUpload = nul
   });
 }
 
-module.exports = { buildProofPDF, specRows };
+module.exports = { buildProofPDF, specRows, drawingScale, ratioText };

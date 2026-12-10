@@ -149,7 +149,9 @@ function createAccountRouter({ db, cfg, auth, mailer, describeApplication, uploa
     const job = loadJob(req, res); if (!job) return;
     const q = job.quote_number && db.quoteByNumber(job.quote_number);
     if (!q) return res.status(404).json({ error: 'No proof for this job yet.' });
-    const file = path.join(cfg.dataDir, 'proofs', `${q.number}.pdf`);
+    // The priced quote from the back office replaces the estimate proof once it has been sent.
+    const quoteFile = path.join(cfg.dataDir, 'proofs', `${q.number}-quote.pdf`);
+    const file = fs.existsSync(quoteFile) ? quoteFile : path.join(cfg.dataDir, 'proofs', `${q.number}.pdf`);
     const pdf = fs.existsSync(file) ? fs.readFileSync(file)
       : await buildProofPDF({ brand: cfg.brand, quote: q, evaluated: engine.evaluate(q.items, cfg.limits), appRows: describeApplication(q.application), loadUpload: uploads.load });
     res.type('application/pdf').set('Content-Disposition', `inline; filename="Proof-${q.number}.pdf"`).send(pdf);

@@ -18,24 +18,31 @@ Website at **labrador-lamacoids.biglandventures.ca**. Customers design lamacoid 
 - **Colour swatches:** customers click a sample showing the letter colour on the face colour (Black on White, White on Black, Black on Yellow, and so on).
 - **Inches or millimetres:** a switch at the top of the Size section shows every size and input in the customer's choice of unit. Prices stay per square inch.
 - **Customer accounts:** one account per email address, with a password and a "Forgot password" email link. The **New job / Open job / Edit job / Job details / Save job** buttons save tag lists, reopen them, and show pending and past orders with their status, price, tracking, proof and invoices. **Reorder** copies a past job. A submitted job keeps its tags exactly as quoted; changes go into a copy.
-- **Materials:** 1/16" and 1/8" two-ply laminate in six colour pairs: White/Black, Black/White, Red/White, Yellow/Black, Blue/White and Green/White. No bevelled edges.
+- **Material:** 1.3 mm (0.051") two-ply ABS only, in six colour pairs: White/Black, Black/White, Red/White, Yellow/Black, Blue/White and Green/White. No bevelled edges.
 - **Live price** as the customer designs. Pricing runs on the server only (`src/pricing.json`):
-  - engraved laminate: $1.40 per sq in for 1/16", $1.90 per sq in for 1/8"
+  - engraved 1.3 mm ABS: $1.40 per sq in
   - plus $0.50 per sq in when adhesive backing is chosen
   - area = overall width × height. Round, octagon and ring tags use their bounding rectangle.
   - holes, tie-wrap slots and radius corners are free. No minimums and no quantity breaks.
 - **Quote form:** contact details, plus questions about the application and environment (purpose, indoor/outdoor, UV, temperature, exposure, mounting surface, hazardous location, standard, needed-by date).
 - **On submit:**
   - the quote is saved with a number such as `Q20261206-0001`
-  - a PDF proof sheet is built: a cover page with customer details, application answers and an order summary, then one section per tag type with each tag drawn at actual size and its full specifications
+  - a PDF proof sheet is built: a cover page with customer details, application answers and an order summary, then one section per tag type with each tag and its full specifications. Tags that fit a letter page are drawn at 1:1; larger ones are drawn at the next standard scale that fits (1:1.25, 1:1.5, 1:2, 1:2.5, 1:3, 1:4 ...). The scale and a 1 in check bar are printed under every drawing.
   - **you** receive an email with the details, the PDF and the quote data (JSON)
   - the **customer** receives the PDF and an "approve artwork" link (turn this off with `SEND_CUSTOMER_COPY=false`)
 - **Back office at `/admin`** (ADMIN_USER / ADMIN_PASS):
   - quotes and orders, with filters by status and a search box
   - each order page shows the customer, application answers and tags (with drawings), and lets you set your price, shipping, tax, status (New → Reviewing → Quoted → Approved → In production → Shipped → Completed, or Cancelled), carrier and tracking number, internal notes, and an optional email to the customer
   - **Invoices:** create one from an order's totals (numbered `INV-2026-0001`), view the PDF, email it to the customer, mark it paid or void it. The invoice list shows the amount outstanding.
+  - **Cost calculator** on each order page (back office only; costs and mark-up never reach the public site or the customer):
+    - inputs per job: 1.3 mm 2-ply ABS sheet price ($/sheet) and sheet size (L x W in), a "charge for full sheets" option, tag spacing and sheet edge margin, adhesive backing $/sq in, laser machine rate $/h, laser minutes per tag (job default, or per item from the LightBurn estimate), labour rate $/h, design and setup hours for the order, mark-up % on cost, item discount % (job-wide, or per item)
+    - design and setup labour is spread over the tags in proportion to each tag's area
+    - tags are nested on sheets one stock colour at a time (shelf packing, long side along the sheet length), with a to-scale drawing of each sheet and its % used. Material is the sheet price per sq in x tag area, or with "full sheets" ticked, every sheet used shared over that colour's tags by area
+    - each field opens with the values you used last (stored on the server, so any computer you sign in from gets them)
+    - per tag: material, laser, share of setup, cost, suggested price (cost x (1 + mark-up)), final price after discount, final $/sq in, and the website estimate for comparison; job totals with gross profit and margin
+    - **Create customer quote** saves the price as your price, builds a quote-and-proof PDF (net prices only), sets the status to Quoted, and emails the customer the PDF with an approval link. The approval page shows the priced items and totals. Invoices created afterwards use the quoted unit prices.
   - **Customers:** registered accounts and their quote counts.
-  - **Production file for LightBurn:** on each order page, **Download SVG** nests all the order's tags (each repeated by its quantity) on a laser sheet. The file is in millimetres with text converted to outlines. Black fill is engrave; red hairline is cut (outline, holes, slots, button holes). Orders too big for one sheet get one download per sheet. Sheet size is set by `LASER_SHEET_IN` (default `19x12`, width x height in inches, width along the laser's X axis). Raster logos come in as images; SVG logos come in their own colours, so check their layer. PDF artwork shows as a blue dashed box (set to no output) for you to import by hand.
+  - **Production file for LightBurn:** on each order page, **Download SVG** nests the order's tags (each repeated by its quantity) on laser sheets, one stock colour per sheet. The file is in millimetres with text converted to outlines. Black fill is engrave; red hairline is cut (outline, holes, slots, button holes). Orders too big for one sheet get one download per sheet. Sheet size is set by `LASER_SHEET_IN` (default `19x12`, width x height in inches, width along the laser's X axis). Raster logos come in as images; SVG logos come in their own colours, so check their layer. PDF artwork shows as a blue dashed box (set to no output) for you to import by hand.
 
 ## Page layout
 The design steps run down the left: type, size (with the inch/mm switch), colour, text, logo, then options. The preview, tag list and quote form stay in view on the right; that column scrolls on its own when the pointer is over it.

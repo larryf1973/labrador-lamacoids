@@ -11,6 +11,9 @@ const { COMBOS, RING_BUTTONS, RING_ROUND_MM, TYPE_NAMES, esc, activeLines } = ge
 
 class ValidationError extends Error {}
 
+/** The only material offered: 1.3 mm two-ply ABS engraving stock. */
+const STOCK = { mm: 1.3, in: 1.3 / 25.4, label: '1.3 mm (0.051")', name: '1.3 mm (0.051") two-ply ABS' };
+
 const clean = (s, max) => String(s ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max);
 const num = (v, lo, hi, name) => {
   const n = typeof v === 'number' ? v : parseFloat(v);
@@ -56,7 +59,7 @@ function sanitizeDesign(raw, limits = DEFAULT_LIMITS, ctx = null) {
   d.combo = oneOf(raw.combo, Object.keys(COMBOS), 'colour');
   [d.bg, d.fg] = COMBOS[d.combo];
   d.arrow = d.type === 'pipe' ? oneOf(raw.arrow || 'none', ['none', 'left', 'right', 'both'], 'arrow') : 'none';
-  d.thick = oneOf(Number(raw.thick), [0.0625, 0.125], 'thickness');
+  d.thick = STOCK.in;   // one stock only; older saved designs with 1/16" or 1/8" are moved to it
   // Mounting: none, screw holes, or tie-wrap slots (ring tags mount on the button itself).
   const legacyMount = Number(raw.holes) > 0 ? 'holes' : 'none';
   d.mount = d.type === 'ring' ? 'none' : oneOf(raw.mount || legacyMount, ['none', 'holes', 'rivets', 'tie'], 'mounting');
@@ -120,14 +123,14 @@ const fmtRate = (n) => '$' + n.toFixed(2);
 /** Plain-language price rates, built from pricing.json so text never disagrees with the numbers. */
 function displayRates() {
   const e = PRICING.engravedPerSqIn;
-  return { thin: e['0.0625'], thick: e['0.125'], adhesive: PRICING.adhesivePerSqIn,
-    text: `${fmtRate(e['0.0625'])}/sq in for 1/16" and ${fmtRate(e['0.125'])}/sq in for 1/8" engraved laminate, plus ${fmtRate(PRICING.adhesivePerSqIn)}/sq in for adhesive backing` };
+  return { engraved: e, adhesive: PRICING.adhesivePerSqIn,
+    text: `${fmtRate(e)}/sq in for engraved ${STOCK.mm} mm two-ply ABS, plus ${fmtRate(PRICING.adhesivePerSqIn)}/sq in for adhesive backing` };
 }
 
 /** Area is the bounding rectangle of the tag (material used). Holes, tie-wrap slots and radius corners are free. */
 function priceItem(d, L) {
   const area = L.W * L.H;
-  const engraved = PRICING.engravedPerSqIn[String(d.thick)];
+  const engraved = PRICING.engravedPerSqIn;
   const rate = engraved + (d.adhesive ? PRICING.adhesivePerSqIn : 0);
   const unit = round2(Math.max(PRICING.minPerTag || 0, area * rate));
   return { unit, line: round2(unit * d.qty), areaSqIn: round2(area), ratePerSqIn: rate };
@@ -151,4 +154,4 @@ function evaluate(rawItems, limits = DEFAULT_LIMITS, ctx = null) {
   return { items, subtotal };
 }
 
-module.exports = { ValidationError, COMBOS, RING_BUTTONS, TYPE_NAMES, geo, displayRates, sanitizeDesign, activeLines, layout, fitProblem, plateSVG, priceItem, evaluate, esc, round2 };
+module.exports = { ValidationError, STOCK, COMBOS, RING_BUTTONS, TYPE_NAMES, geo, displayRates, sanitizeDesign, activeLines, layout, fitProblem, plateSVG, priceItem, evaluate, esc, round2 };
