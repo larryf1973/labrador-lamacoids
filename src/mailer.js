@@ -73,8 +73,8 @@ function createMailer(cfg) {
       await send({
         to: c.email, replyTo: cfg.shopEmail || undefined,
         subject: `${cfg.brand}: proof for quote ${quote.number}`,
-        text: `Hello ${c.name},\n\nThank you for your request. Your proof sheet is attached.\nEstimated subtotal: ${total} (before shipping${cfg.chargeTax ? ' and tax' : ''}). We will confirm the final quote.\n\nIf the artwork is correct, approve it here: ${approveUrl}\nIf anything needs changing, reply to this email.\n\n${cfg.brand}`,
-        html: `<p>Hello ${esc(c.name)},</p><p>Thank you for your request. Your proof sheet is attached.</p><p>Estimated subtotal: <b>${esc(total)}</b> (before shipping${cfg.chargeTax ? ' and tax' : ''}). We will confirm the final quote.</p><p>If the artwork is correct, <a href="${esc(approveUrl)}">approve it here</a>. If anything needs changing, reply to this email.</p><p>${esc(cfg.brand)}</p>`,
+        text: `Hello ${c.name},\n\nThank you for your request. Your proof sheet is attached.\nEstimated subtotal: ${total} (before shipping${cfg.chargeTax ? ' and tax' : ''}). We will confirm the final quote.\n\nIf the artwork is correct, approve it here: ${approveUrl}\nIf anything needs changing, open the same link and mark up the proof, or reply to this email.\n\n${cfg.brand}`,
+        html: `<p>Hello ${esc(c.name)},</p><p>Thank you for your request. Your proof sheet is attached.</p><p>Estimated subtotal: <b>${esc(total)}</b> (before shipping${cfg.chargeTax ? ' and tax' : ''}). We will confirm the final quote.</p><p>If the artwork is correct, <a href="${esc(approveUrl)}">approve it here</a>. If anything needs changing, open the same link to mark up the proof, or reply to this email.</p><p>${esc(cfg.brand)}</p>`,
         attachments: [attachment]
       });
       results.customer = true;
@@ -88,6 +88,19 @@ function createMailer(cfg) {
       to: cfg.shopEmail, replyTo: quote.customer.email,
       subject: `Artwork APPROVED: quote ${quote.number}`,
       text: `${quote.customer.name} approved the artwork for quote ${quote.number}. Confirm the final price, shipping and payment before production.`
+    });
+  }
+
+  /** The customer marked up the proof and asked for changes. */
+  async function sendChangeRequest({ quote, rev, marks, comment, by }) {
+    if (!cfg.shopEmail) return;
+    const url = `${cfg.baseUrl}/admin/quotes/${quote.number}`;
+    const lines = marks.map((m, i) => `${i + 1}. Item ${m.item + 1}${m.ax != null ? ' (arrow)' : ''}: ${m.text}`);
+    await send({
+      to: cfg.shopEmail, replyTo: quote.customer.email,
+      subject: `Changes requested: quote ${quote.number} Rev ${rev}`,
+      text: `${by} asked for changes to the proof for quote ${quote.number} (Rev ${rev}).\n\n${lines.join('\n')}${comment ? `\n\nGeneral comments:\n${comment}` : ''}\n\nSee the marked-up proof and issue the next revision in the back office:\n${url}`,
+      html: `<p>${esc(by)} asked for changes to the proof for quote <b>${esc(quote.number)}</b> (Rev ${esc(rev)}).</p>${lines.length ? `<ol>${marks.map((m) => `<li>Item ${m.item + 1}${m.ax != null ? ' (arrow)' : ''}: ${esc(m.text)}</li>`).join('')}</ol>` : ''}${comment ? `<p><b>General comments:</b><br>${esc(comment).replace(/\n/g, '<br>')}</p>` : ''}<p><a href="${esc(url)}">See the marked-up proof in the back office</a></p>`
     });
   }
 
@@ -122,9 +135,9 @@ function createMailer(cfg) {
     const rows = [['Subtotal', money(totals.subtotal)], ...(totals.shipping ? [['Shipping', money(totals.shipping)]] : []), ...(totals.tax ? [[totals.taxLabel, money(totals.tax)]] : []), ['Total (CAD)', money(totals.total)]];
     await send({
       to: quote.customer.email, replyTo: cfg.shopEmail || undefined,
-      subject: `${cfg.brand}: your quote ${quote.number} - ${money(totals.total)}`,
-      text: `Hello ${quote.customer.name},\n\nYour quote and proof sheet for ${quote.number} are attached.\n${message ? '\n' + message + '\n' : ''}\n${rows.map(([k, v]) => `${k}: ${v}`).join('\n')}\n\nPlease check the proof (spelling, sizes, colours, mounting) and the price. To approve both, open:\n${url}\n\nIf anything needs changing, reply to this email.\n\n${cfg.brand}`,
-      html: `<p>Hello ${esc(quote.customer.name)},</p><p>Your quote and proof sheet for <b>${esc(quote.number)}</b> are attached.</p>${message ? `<p>${esc(message).replace(/\n/g, '<br>')}</p>` : ''}<table cellpadding="4">${rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td><b>${esc(v)}</b></td></tr>`).join('')}</table><p>Please check the proof (spelling, sizes, colours, mounting) and the price.</p><p><a href="${esc(url)}">Review and approve this quote</a></p><p>If anything needs changing, reply to this email.</p><p>${esc(cfg.brand)}</p>`,
+      subject: `${cfg.brand}: your quote ${quote.number}${quote.revision && quote.revision !== 'A' ? ` (revised proof, Rev ${quote.revision})` : ''} - ${money(totals.total)}`,
+      text: `Hello ${quote.customer.name},\n\nYour quote and proof sheet for ${quote.number} are attached.\n${message ? '\n' + message + '\n' : ''}\n${rows.map(([k, v]) => `${k}: ${v}`).join('\n')}\n\nPlease check the proof (spelling, sizes, colours, mounting) and the price. To approve both, open:\n${url}\n\nIf anything needs changing, open the same link and mark up the proof, or reply to this email.\n\n${cfg.brand}`,
+      html: `<p>Hello ${esc(quote.customer.name)},</p><p>Your quote and proof sheet for <b>${esc(quote.number)}</b> are attached.</p>${message ? `<p>${esc(message).replace(/\n/g, '<br>')}</p>` : ''}<table cellpadding="4">${rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td><b>${esc(v)}</b></td></tr>`).join('')}</table><p>Please check the proof (spelling, sizes, colours, mounting) and the price.</p><p><a href="${esc(url)}">Review and approve this quote</a></p><p>If anything needs changing, open the same link to mark up the proof, or reply to this email.</p><p>${esc(cfg.brand)}</p>`,
       attachments: [{ filename: `Quote-${quote.number}.pdf`, content: pdf, contentType: 'application/pdf' }]
     });
   }
@@ -140,7 +153,7 @@ function createMailer(cfg) {
     });
   }
 
-  return { sendQuoteEmails, sendApprovalNotice, sendPasswordReset, sendStatusUpdate, sendQuote, sendInvoice, live, mode };
+  return { sendQuoteEmails, sendApprovalNotice, sendChangeRequest, sendPasswordReset, sendStatusUpdate, sendQuote, sendInvoice, live, mode };
 }
 
 module.exports = { createMailer };

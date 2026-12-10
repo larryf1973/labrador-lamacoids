@@ -13,6 +13,9 @@ const CONFIG = {
   maxItems: 500,
   storageKey: 'labrador-lamacoids-v3'
 };
+/* Back-office edit mode (/?editQuote=Q...): keep the quote's tags apart from this browser's own list. */
+const EDIT_QUOTE = (/[?&]editQuote=(Q\d{8}-\d{4,})(?:&|$)/.exec(location.search) || [])[1] || null;
+if (EDIT_QUOTE) CONFIG.storageKey = 'labrador-lamacoids-edit-' + EDIT_QUOTE;
 
 /* Pricing lives on the server (src/pricing.json) and is never sent to the browser. */
 

@@ -57,6 +57,12 @@ function openDb(dir) {
     tax_label TEXT NOT NULL, tax_rate REAL NOT NULL, tax REAL NOT NULL, total REAL NOT NULL,
     due_date TEXT, status TEXT NOT NULL DEFAULT 'unpaid', paid_at TEXT, emailed_at TEXT
   );
+  CREATE TABLE IF NOT EXISTS revisions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, quote_number TEXT NOT NULL, at TEXT NOT NULL,
+    rev TEXT NOT NULL, kind TEXT NOT NULL, by TEXT NOT NULL, note TEXT NOT NULL DEFAULT '',
+    marks TEXT NOT NULL DEFAULT '[]', items TEXT, status TEXT NOT NULL DEFAULT 'open'
+  );
+  CREATE INDEX IF NOT EXISTS idx_revisions_quote ON revisions(quote_number);
   CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL);
   CREATE INDEX IF NOT EXISTS idx_jobs_user ON jobs(user_id);
   CREATE INDEX IF NOT EXISTS idx_events_quote ON events(quote_number);
@@ -74,6 +80,7 @@ function openDb(dir) {
   addCol('quotes', 'admin_notes', "TEXT NOT NULL DEFAULT ''");
   addCol('quotes', 'updated_at', 'TEXT');
   addCol('quotes', 'costing', "TEXT NOT NULL DEFAULT '{}'");        // back-office cost calculator: inputs, per-item discounts, results
+  addCol('quotes', 'revision', "TEXT NOT NULL DEFAULT 'A'");         // proof revision letter: A, B, C ...
 
   const tx = (fn) => (...args) => {
     db.exec('BEGIN');
@@ -118,6 +125,16 @@ function openDb(dir) {
 
   const setCosting = (number, costing) => db.prepare('UPDATE quotes SET costing = ?, updated_at = ? WHERE number = ?').run(J(costing), now(), number);
   const setFinal = (number, final) => db.prepare('UPDATE quotes SET final = ?, updated_at = ? WHERE number = ?').run(J(final), now(), number);
+
+  // ---------------- proof revisions and change requests ----------------
+  // kind: 'request' (customer marked up the proof), 'revision' (new proof issued), 'approved', 'copied'
+  const parseRev = (r) => r && { ...r, marks: P(r.marks, []), items: P(r.items, null) };
+  const addRevision = (number, { rev, kind, by, note = '', marks = [], items = null, status = 'open' }) =>
+    Number(db.prepare('INSERT INTO revisions (quote_number, at, rev, kind, by, note, marks, items, status) VALUES (?,?,?,?,?,?,?,?,?)')
+      .run(number, now(), rev, kind, by, note, J(marks), items ? J(items) : null, status).lastInsertRowid);
+  const revisions = (number) => db.prepare('SELECT * FROM revisions WHERE quote_number = ? ORDER BY id').all(number).map(parseRev);
+  const closeRequests = (number, status = 'addressed') => db.prepare("UPDATE revisions SET status = ? WHERE quote_number = ? AND kind = 'request' AND status = 'open'").run(status, number);
+  const setRevisionItems = (number, rev, items, subtotal) => db.prepare('UPDATE quotes SET revision = ?, items = ?, subtotal = ?, updated_at = ? WHERE number = ?').run(rev, J(items), subtotal, now(), number);
 
   // ---------------- settings (back-office defaults, e.g. last-used cost inputs) ----------------
   const getSetting = (key, dflt = null) => { const r = db.prepare('SELECT value FROM settings WHERE key = ?').get(key); return r ? P(r.value, dflt) : dflt; };
@@ -187,6 +204,7 @@ function openDb(dir) {
     create: createQuote, createQuote, byNumber: quoteByNumber, quoteByNumber,
     byToken: (t) => parseQuote(db.prepare('SELECT * FROM quotes WHERE token = ?').get(t)),
     list: listQuotes, listQuotes, statusCounts, setStatus, addEvent, events, updateQuoteAdmin, setCosting, setFinal, getSetting, setSetting,
+    addRevision, revisions, closeRequests, setRevisionItems,
     quotesForUser: (userId) => db.prepare('SELECT number, status FROM quotes WHERE user_id = ?').all(userId),
     // users
     userById, userByEmail, createUser, updateUser, setPassword, setReset, userByReset, listUsers,
