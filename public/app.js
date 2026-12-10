@@ -67,7 +67,7 @@ const DEFAULT = {
   sizeBy: 'plate', letterH: 0.25, w: 3, h: 1, combo: 'White / Black', bg: '#f5f5f2', fg: '#111111',
   pipeClass: PIPE_CLASSES[0][0], arrow: 'none',
   ringShape: 'round', button: 22, ringMM: 60, keyed: false, rTop: 'START', rBot: '',
-  thick: 0.0625, mount: 'holes', holes: 2, rivet: '0.125', holeDia: 0.1875, inset: 0.25, tieW: 0.19, tieT: 0.05, tieX: 0, tieY: 0, adhesive: false, radius: 0,
+  thick: 1.3 / 25.4, mount: 'holes', holes: 2, rivet: '0.125', holeDia: 0.1875, inset: 0.25, tieW: 0.19, tieT: 0.05, tieX: 0, tieY: 0, adhesive: false, radius: 0,
   shape: 'round', dia: 1.5, vTop: '', vBot: '', vPrefix: 'V-', vStart: 101, vEnd: 101, vDigits: 3, vNum: '',
   logo: null, logoPos: 'above', logoSize: 'm', refPhoto: null,
   pipeNPS: '', insul: 0, minW: 0, minH: 0,
@@ -201,8 +201,6 @@ async function loadConfig() {
       const f = (n) => '$' + n.toFixed(2);
       $('rateText').textContent = c.rates.text;
       $('adhRate').textContent = `(+${f(c.rates.adhesive)}/sq in)`;
-      $('thickSel').options[0].textContent = `1/16" (${f(c.rates.thin)}/sq in)`;
-      $('thickSel').options[1].textContent = `1/8" (${f(c.rates.thick)}/sq in)`;
     }
     applyConfig();
   } catch (e) { /* keep defaults */ }
@@ -419,7 +417,7 @@ function describe(d) {
   const mount = d.type === 'ring' ? '' : d.mount === 'tie' ? `tie-wrap slot${n > 1 ? 's' : ''} (${fmtLen(d.tieW)} tie)` : d.mount === 'holes' ? (d.type === 'valve' ? 'hole for chain' : `${n} screw hole${n > 1 ? 's' : ''}`)
     : d.mount === 'rivets' ? `${n} rivet hole${n > 1 ? 's' : ''} (${(G.RIVETS[d.rivet] || {}).label || ''})` : 'no holes';
   const extras = [d.logo && (d.type === 'nameplate' || d.type === 'pipe') ? `logo ${d.logoPos} text` : '', d.refPhoto ? 'reference photo' : ''].filter(Boolean).join(' · ');
-  return { L, txt, col, kind, mount, extras, size: fmtSize(L.W, L.H), thick: d.thick === 0.0625 ? '1/16"' : '1/8"' };
+  return { L, txt, col, kind, mount, extras, size: fmtSize(L.W, L.H), thick: '1.3 mm ABS' };
 }
 function renderList(skipFetch) {
   const has = items.length > 0;
@@ -476,7 +474,7 @@ function download(name, text, type) {
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 function exportCSV() {
-  const rows = items.map((it) => { const i = describe(it.d); return [activeLines(it.d).map((l) => l.text).join('|'), i.L.W, i.L.H, it.d.qty, it.d.combo, it.d.thick, it.d.holes, it.d.ref]; });
+  const rows = items.map((it) => { const i = describe(it.d); return [activeLines(it.d).map((l) => l.text).join('|'), i.L.W, i.L.H, it.d.qty, it.d.combo, 0.051, it.d.holes, it.d.ref]; });
   download('lamacoid-list.csv', [CSV_HEAD, ...rows].map((r) => r.map(csvEsc).join(',')).join('\r\n'), 'text/csv');
 }
 function parseCSV(t) {
@@ -507,7 +505,7 @@ function importCSV(text) {
     if (w >= 0.5 && h >= 0.5 && w <= CONFIG.maxPlateIn && h <= CONFIG.maxPlateIn) { d.w = w; d.h = h; } else d.sizeBy = 'letter';
     d.qty = Math.max(1, parseInt(get('qty'), 10) || 1);
     const c = COMBOS.find((x) => x[0].toLowerCase() === get('colour').toLowerCase()); if (c) { d.combo = c[0]; d.bg = c[1]; d.fg = c[2]; }
-    d.thick = get('thickness_in') === '0.125' ? 0.125 : 0.0625;
+    d.thick = 1.3 / 25.4;   // one stock; the CSV thickness column is ignored
     const hs = parseInt(get('holes'), 10); if (hs === 0) d.mount = 'none'; else { d.mount = 'holes'; d.holes = hs === 4 ? 4 : 2; }
     d.ref = get('reference').slice(0, 60);
     items.push({ id: uid(), d }); added++;
@@ -692,7 +690,7 @@ function init() {
   $('unitsMM').addEventListener('change', () => { units = $('unitsMM').checked ? 'mm' : 'in'; applyUnits(); });
   $('btnProof').addEventListener('click', proofSheet);
   $('btnExport').addEventListener('click', exportCSV);
-  $('btnTemplate').addEventListener('click', () => download('lamacoid-template.csv', CSV_HEAD.join(',') + '\r\n"MAIN PANEL|480V",3,1,1,"White / Black",0.0625,2,"MCC-01"', 'text/csv'));
+  $('btnTemplate').addEventListener('click', () => download('lamacoid-template.csv', CSV_HEAD.join(',') + '\r\n"MAIN PANEL|480V",3,1,1,"White / Black",0.051,2,"MCC-01"', 'text/csv'));
   $('btnImport').addEventListener('click', () => $('fileImport').click());
   $('fileImport').addEventListener('change', (e) => { const f = e.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => importCSV(String(r.result)); r.readAsText(f); e.target.value = ''; });
   document.querySelectorAll('input[name=deliv]').forEach((el) => el.addEventListener('change', () => $('shipFields').classList.toggle('hide', el.value !== 'ship' || !el.checked)));

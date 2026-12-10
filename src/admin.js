@@ -59,8 +59,8 @@ const r2 = costing.r2;
 const now = () => new Date().toISOString();
 /** What the cost calculator needs about each tag. Area is the bounding rectangle, as in the website pricing. */
 const costItems = (ev) => ev.items.map((it) => (it.ok
-  ? { areaSqIn: it.L.W * it.L.H, thick: it.design.thick, adhesive: it.design.adhesive, qty: it.design.qty, webUnit: it.unit }
-  : { areaSqIn: 0, thick: 0.0625, adhesive: false, qty: 0, webUnit: 0 }));
+  ? { areaSqIn: it.L.W * it.L.H, adhesive: it.design.adhesive, qty: it.design.qty, webUnit: it.unit }
+  : { areaSqIn: 0, adhesive: false, qty: 0, webUnit: 0 }));
 
 function createAdminRouter({ db, cfg, mailer, describeApplication, uploads }) {
   const r = express.Router();
@@ -185,7 +185,7 @@ function createAdminRouter({ db, cfg, mailer, describeApplication, uploads }) {
     const user = q.user_id ? db.userById(q.user_id) : null;
     const items = ev.items.map((it, i) => it.ok ? `<tr><td class="thumb">${engine.plateSVG(it.design, it.L)}</td>
       <td><b>${i + 1}. ${esc(engine.TYPE_NAMES[it.design.type])}</b><br>${esc(engine.activeLines(it.design).map((l) => l.text).join(' / '))}
-      <br><span class="mut">${it.L.W.toFixed(3)}" x ${it.L.H.toFixed(3)}" · ${it.design.thick === 0.125 ? '1/8"' : '1/16"'} · ${esc(engine.geo.comboLabel(it.design.combo))}${it.design.ref ? ' · ref ' + esc(it.design.ref) : ''}</span>${it.design.logo ? `<br>Logo: <a href="/api/uploads/${esc(it.design.logo.id)}" target="_blank" rel="noopener">${esc(it.design.logo.name)}</a> (${esc(it.design.logoPos)} text)` : ''}${it.design.refPhoto ? `<br>Reference photo: <a href="/api/uploads/${esc(it.design.refPhoto.id)}" target="_blank" rel="noopener">${esc(it.design.refPhoto.name)}</a>` : ''}</td>
+      <br><span class="mut">${it.L.W.toFixed(3)}" x ${it.L.H.toFixed(3)}" · ${engine.STOCK.label} · ${esc(engine.geo.comboLabel(it.design.combo))}${it.design.ref ? ' · ref ' + esc(it.design.ref) : ''}</span>${it.design.logo ? `<br>Logo: <a href="/api/uploads/${esc(it.design.logo.id)}" target="_blank" rel="noopener">${esc(it.design.logo.name)}</a> (${esc(it.design.logoPos)} text)` : ''}${it.design.refPhoto ? `<br>Reference photo: <a href="/api/uploads/${esc(it.design.refPhoto.id)}" target="_blank" rel="noopener">${esc(it.design.refPhoto.name)}</a>` : ''}</td>
       <td class="r">${it.design.qty}</td><td class="r">${money(it.unit)}</td><td class="r">${money(it.line)}</td></tr>` : `<tr><td colspan="5" class="err">Item ${i + 1}: ${esc(it.error)}</td></tr>`).join('');
     const invoices = db.invoicesForQuote(q.number).map((inv) => `<tr><td><a href="/admin/invoices/${esc(inv.number)}.pdf" target="_blank">${esc(inv.number)}</a></td><td>${esc(inv.created_at.slice(0, 10))}</td>
       <td class="r">${money(inv.total)}</td><td>${pill(inv.status)}${inv.emailed_at ? ` <span class="mut">emailed ${esc(inv.emailed_at.slice(0, 10))}</span>` : ''}</td><td>
@@ -252,11 +252,11 @@ function createAdminRouter({ db, cfg, mailer, describeApplication, uploads }) {
     const fmt = (n, d = 2) => (Number.isFinite(n) ? n.toFixed(d) : '');
     const first = !c.saved.inputs && !db.getSetting(COST_KEY);
     const locked = ['approved', 'in_production', 'shipped', 'completed'].includes(q.status);
-    const inputs = costing.FIELDS.map(([k, label, unit, max]) => `<label>${esc(label)}<span class="u"><input name="c_${k}" data-in="${k}" inputmode="decimal" value="${fmt(c.inputs[k], k.startsWith('mat') || k === 'adhesive' ? 4 : 2).replace(/\.?0+$/, '') || '0'}" data-max="${max}"><em>${esc(unit)}</em></span></label>`).join('');
+    const inputs = costing.FIELDS.map(([k, label, unit, max]) => `<label>${esc(label)}<span class="u"><input name="c_${k}" data-in="${k}" inputmode="decimal" value="${fmt(c.inputs[k], k === 'mat' || k === 'adhesive' ? 4 : 2).replace(/\.?0+$/, '') || '0'}" data-max="${max}"><em>${esc(unit)}</em></span></label>`).join('');
     const rows = ev.items.map((it, i) => {
       const x = res.rows[i];
       if (!it.ok) return `<tr><td>${i + 1}</td><td colspan="13" class="err">${esc(it.error)}</td></tr>`;
-      return `<tr><td>${i + 1}</td><td>${esc(engine.TYPE_NAMES[it.design.type].replace(' (push-button / light)', ''))}<br><span class="mut">${it.L.W.toFixed(3)} x ${it.L.H.toFixed(3)} in, ${it.design.thick === 0.125 ? '1/8"' : '1/16"'}${it.design.adhesive ? ', adhesive' : ''}</span></td>
+      return `<tr><td>${i + 1}</td><td>${esc(engine.TYPE_NAMES[it.design.type].replace(' (push-button / light)', ''))}<br><span class="mut">${it.L.W.toFixed(3)} x ${it.L.H.toFixed(3)} in, ${engine.STOCK.label}${it.design.adhesive ? ', adhesive' : ''}</span></td>
         <td class="r">${x.areaSqIn.toFixed(2)}</td><td class="r">${x.qty}</td>
         <td class="r" data-o="material-${i}">${money(x.material)}</td>
         <td class="r"><input name="l_${i}" data-ovl="${i}" inputmode="decimal" placeholder="${fmt(c.inputs.laserMin).replace(/\.?0+$/, '') || '0'}" value="${c.overrides.laserMin[i] != null ? c.overrides.laserMin[i] : ''}" title="Laser minutes per tag. Blank = job default"></td>
@@ -360,7 +360,7 @@ function createAdminRouter({ db, cfg, mailer, describeApplication, uploads }) {
     // Quoted prices from the cost calculator when a customer quote was created, otherwise website prices.
     const quoted = q.costing && q.costing.publishedAt && Array.isArray(q.costing.rows) && q.costing.rows.length === ev.items.length ? q.costing.rows : null;
     const lines = ev.items.map((it, i) => ({ it, i })).filter(({ it }) => it.ok).map(({ it, i }) => ({
-      description: `${engine.TYPE_NAMES[it.design.type]} ${it.L.W.toFixed(3)}" x ${it.L.H.toFixed(3)}", ${it.design.thick === 0.125 ? '1/8"' : '1/16"'}, ${engine.geo.comboLabel(it.design.combo)}: ${engine.activeLines(it.design).map((l) => l.text).join(' / ')}${it.design.ref ? ` (ref ${it.design.ref})` : ''}`,
+      description: `${engine.TYPE_NAMES[it.design.type]} ${it.L.W.toFixed(3)}" x ${it.L.H.toFixed(3)}", ${engine.STOCK.label}, ${engine.geo.comboLabel(it.design.combo)}: ${engine.activeLines(it.design).map((l) => l.text).join(' / ')}${it.design.ref ? ` (ref ${it.design.ref})` : ''}`,
       qty: it.design.qty, unit: quoted ? quoted[i].unit : it.unit, amount: quoted ? quoted[i].line : it.line
     }));
     const itemsTotal = Math.round(lines.reduce((s, l) => s + l.amount, 0) * 100) / 100;

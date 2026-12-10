@@ -36,7 +36,7 @@ function specRows(it, priced = null) {
   const rows = [
     ['Overall size', `${frac(L.W)}" x ${frac(L.H)}"  (${mm(L.W)} x ${mm(L.H)})`],
     ['Priced area', `${it.areaSqIn.toFixed(2)} sq in`],
-    ['Material', `${d.thick === 0.0625 ? '1/16" (1.6 mm)' : '1/8" (3.2 mm)'} two-ply engraving laminate`],
+    ['Material', `${engine.STOCK.name} engraving stock`],
     ['Colour', `${engine.geo.comboLabel(d.combo)} (engraved letters on face colour)`],
     ['Text', engine.activeLines(d).map((l) => {
       const st = [l.b && 'bold', l.i && 'italic', l.u && 'underlined', l.inv && 'inverted (engraved box, letters in face colour)'].filter(Boolean);

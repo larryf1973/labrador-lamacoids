@@ -18,9 +18,9 @@ Website at **labrador-lamacoids.biglandventures.ca**. Customers design lamacoid 
 - **Colour swatches:** customers click a sample showing the letter colour on the face colour (Black on White, White on Black, Black on Yellow, and so on).
 - **Inches or millimetres:** a switch at the top of the Size section shows every size and input in the customer's choice of unit. Prices stay per square inch.
 - **Customer accounts:** one account per email address, with a password and a "Forgot password" email link. The **New job / Open job / Edit job / Job details / Save job** buttons save tag lists, reopen them, and show pending and past orders with their status, price, tracking, proof and invoices. **Reorder** copies a past job. A submitted job keeps its tags exactly as quoted; changes go into a copy.
-- **Materials:** 1/16" and 1/8" two-ply laminate in six colour pairs: White/Black, Black/White, Red/White, Yellow/Black, Blue/White and Green/White. No bevelled edges.
+- **Material:** 1.3 mm (0.051") two-ply ABS only, in six colour pairs: White/Black, Black/White, Red/White, Yellow/Black, Blue/White and Green/White. No bevelled edges.
 - **Live price** as the customer designs. Pricing runs on the server only (`src/pricing.json`):
-  - engraved laminate: $1.40 per sq in for 1/16", $1.90 per sq in for 1/8"
+  - engraved 1.3 mm ABS: $1.40 per sq in
   - plus $0.50 per sq in when adhesive backing is chosen
   - area = overall width × height. Round, octagon and ring tags use their bounding rectangle.
   - holes, tie-wrap slots and radius corners are free. No minimums and no quantity breaks.
@@ -35,7 +35,7 @@ Website at **labrador-lamacoids.biglandventures.ca**. Customers design lamacoid 
   - each order page shows the customer, application answers and tags (with drawings), and lets you set your price, shipping, tax, status (New → Reviewing → Quoted → Approved → In production → Shipped → Completed, or Cancelled), carrier and tracking number, internal notes, and an optional email to the customer
   - **Invoices:** create one from an order's totals (numbered `INV-2026-0001`), view the PDF, email it to the customer, mark it paid or void it. The invoice list shows the amount outstanding.
   - **Cost calculator** on each order page (back office only; costs and mark-up never reach the public site or the customer):
-    - inputs per job: 2-ply ABS $/sq in (thin and thick options), adhesive backing $/sq in, waste allowance %, laser machine rate $/h, laser minutes per tag (job default, or per item from the LightBurn estimate), labour rate $/h, design and setup hours for the order, mark-up % on cost, item discount % (job-wide, or per item)
+    - inputs per job: 1.3 mm 2-ply ABS $/sq in, adhesive backing $/sq in, waste allowance %, laser machine rate $/h, laser minutes per tag (job default, or per item from the LightBurn estimate), labour rate $/h, design and setup hours for the order, mark-up % on cost, item discount % (job-wide, or per item)
     - design and setup labour is spread over the tags in proportion to each tag's area
     - each field opens with the values you used last (stored on the server, so any computer you sign in from gets them)
     - per tag: material, laser, share of setup, cost, suggested price (cost x (1 + mark-up)), final price after discount, final $/sq in, and the website estimate for comparison; job totals with gross profit and margin

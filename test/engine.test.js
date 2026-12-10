@@ -10,11 +10,11 @@ test('panel tag: 3 x 1 = 3 sq in x $1.40 = $4.20, holes and radius free', () => 
   const [a, b] = engine.evaluate([base, { ...base, holes: 4, radius: 0.25 }]).items;
   assert.ok(a.ok, a.error); near(a.unit, 4.20); near(b.unit, 4.20);
 });
-test('1/8" at $1.90/sq in: 3 sq in -> $5.70; with adhesive $2.40 -> $7.20', () => {
-  near(engine.evaluate([{ ...base, thick: 0.125 }]).items[0].unit, 5.70);
-  near(engine.evaluate([{ ...base, thick: 0.125, adhesive: true }]).items[0].unit, 7.20);
+test('one stock (1.3 mm ABS): older 1/8" designs are priced and drawn as 1.3 mm', () => {
+  const it = engine.evaluate([{ ...base, thick: 0.125 }]).items[0];
+  assert.ok(it.ok, it.error); near(it.unit, 4.20); assert.ok(Math.abs(it.design.thick - 1.3 / 25.4) < 1e-9);
 });
-test('adhesive adds $0.50/sq in: 3 sq in x $1.90 = $5.70', () => {
+test('adhesive adds $0.50/sq in: 3 sq in x ($1.40 + $0.50) = $5.70', () => {
   near(engine.evaluate([{ ...base, adhesive: true }]).items[0].unit, 5.70);
 });
 test('quantity multiplies with no breaks: 10 x $4.20 = $42.00', () => {
@@ -42,7 +42,7 @@ test('ring tag 90 mm round, 30 mm keyed: 12.56 sq in -> $17.58; notch drawn', ()
 test('ring sizes limited to 60 and 90 mm; rectangular ring still works', () => {
   assert.strictEqual(engine.evaluate([{ type: 'ring', font: 'Arimo Bold', combo: 'Red / White', ringShape: 'round', ringMM: 50, button: 22, rTop: 'X', thick: 0.0625, qty: 1 }]).items[0].ok, false);
   const ok = engine.evaluate([{ type: 'ring', font: 'Arimo Bold', combo: 'Red / White', ringShape: 'rect', w: 2, h: 2.5, button: 30, rTop: 'E-STOP', thick: 0.125, adhesive: true, qty: 2 }]).items[0];
-  assert.ok(ok.ok, ok.error); near(ok.unit, 12.0);
+  assert.ok(ok.ok, ok.error); near(ok.unit, 9.50);   // 5 sq in x ($1.40 + $0.50)
 });
 test('tie-wrap slots: 4 slots on a pipe tag, 1 on a valve tag, free of charge', () => {
   const [p, v] = engine.evaluate([
@@ -69,7 +69,7 @@ test('only stock colours; custom colours rejected', () => {
   assert.strictEqual(engine.evaluate([{ ...base, bg: '#ff0000' }]).items[0].design.bg, '#f5f5f2');
 });
 test('rejects bad input', () => {
-  const bad = [{ ...base, font: 'Comic Sans' }, { ...base, thick: 0.25 }, { ...base, qty: 0 }, { ...base, w: 9999 }, { ...base, lines: [{ text: '', scale: 1 }] }, { ...base, type: 'sticker' }, null];
+  const bad = [{ ...base, font: 'Comic Sans' }, { ...base, qty: 0 }, { ...base, w: 9999 }, { ...base, lines: [{ text: '', scale: 1 }] }, { ...base, type: 'sticker' }, null];
   engine.evaluate(bad).items.forEach((i) => assert.strictEqual(i.ok, false));
 });
 test('rejects letters below minimum height', () => {

@@ -7,33 +7,33 @@ const path = require('path');
 const costing = require('../src/costing');
 const { drawingScale, ratioText } = require('../src/proof');
 
-const inputs = { matThin: 0.10, matThick: 0.18, adhesive: 0.04, waste: 10, laserRate: 60, laserMin: 3, labourRate: 50, setupHours: 1, markup: 100, discount: 10 };
+const inputs = { mat: 0.10, adhesive: 0.04, waste: 10, laserRate: 60, laserMin: 3, labourRate: 50, setupHours: 1, markup: 100, discount: 10 };
 
 test('cost, suggested and net price per tag (worked by hand)', () => {
   // Order area = 4 x 4.5 + 1 x 2 = 20 sq in; design + setup = 1 h x $50 = $50, shared by area.
-  // A: 3 x 1.5 in = 4.5 sq in, thin, no adhesive, qty 4, laser 3 min (job default)
+  // A: 3 x 1.5 in = 4.5 sq in, no adhesive, qty 4, laser 3 min (job default)
   //   material = 4.5 x 1.10 x 0.10 = 0.495;  laser = 3/60 x 60 = 3.00;  setup = 50 x 4.5/20 = 11.25
   //   cost = 14.745;  suggested = 29.49;  net = 29.49 x 0.90 = 26.541 -> 26.54;  line = 106.16
-  // B: 2 sq in, thick, adhesive, qty 1, laser 5 min, discount 0 %
-  //   material = 2 x 1.1 x (0.18 + 0.04) = 0.484;  laser = 5.00;  setup = 50 x 2/20 = 5.00
-  //   cost = 10.484;  suggested = 20.968 -> 20.97 = net
+  // B: 2 sq in, adhesive, qty 1, laser 5 min, discount 0 %
+  //   material = 2 x 1.1 x (0.10 + 0.04) = 0.308;  laser = 5.00;  setup = 50 x 2/20 = 5.00
+  //   cost = 10.308;  suggested = 20.616 -> 20.62 = net
   const r = costing.compute(inputs, [
-    { areaSqIn: 4.5, thick: 0.0625, adhesive: false, qty: 4 },
-    { areaSqIn: 2, thick: 0.125, adhesive: true, qty: 1 }
+    { areaSqIn: 4.5, adhesive: false, qty: 4 },
+    { areaSqIn: 2, adhesive: true, qty: 1 }
   ], { discount: { 1: 0 }, laserMin: { 1: 5 } });
   const [a, b] = r.rows;
   assert.strictEqual(a.setup, 11.25); assert.strictEqual(a.laser, 3); assert.strictEqual(a.suggested, 29.49);
   assert.strictEqual(a.unit, 26.54); assert.strictEqual(a.line, 106.16);
   assert.ok(Math.abs(a.perSqIn - 26.54 / 4.5) < 1e-9);
-  assert.strictEqual(b.setup, 5); assert.strictEqual(b.laser, 5); assert.strictEqual(b.suggested, 20.97); assert.strictEqual(b.unit, 20.97);
+  assert.strictEqual(b.setup, 5); assert.strictEqual(b.laser, 5); assert.strictEqual(b.suggested, 20.62); assert.strictEqual(b.unit, 20.62);
   assert.strictEqual(r.rows.reduce((s, x) => s + x.setup * x.qty, 0), 50);   // all setup labour recovered
-  assert.strictEqual(r.totals.subtotal, 127.13); assert.strictEqual(r.totals.list, 138.93); assert.strictEqual(r.totals.discount, 11.8);
+  assert.strictEqual(r.totals.subtotal, 126.78); assert.strictEqual(r.totals.list, 138.58); assert.strictEqual(r.totals.discount, 11.8);
   assert.strictEqual(r.totals.laserMin, 17);
 });
 
 test('inputs are bounded and fall back to previous values', () => {
-  const c = costing.cleanInputs({ matThin: '-1', markup: 'abc', discount: '150', labourRate: '$75' }, { matThin: 0.2, markup: 40 });
-  assert.strictEqual(c.matThin, 0.2); assert.strictEqual(c.markup, 40); assert.strictEqual(c.discount, 100); assert.strictEqual(c.labourRate, 75);
+  const c = costing.cleanInputs({ mat: '-1', markup: 'abc', discount: '150', labourRate: '$75' }, { mat: 0.2, markup: 40 });
+  assert.strictEqual(c.mat, 0.2); assert.strictEqual(c.markup, 40); assert.strictEqual(c.discount, 100); assert.strictEqual(c.labourRate, 75);
   assert.deepStrictEqual(costing.cleanOverrides({ 0: '5', 1: '', 7: '3', x: '2' }, 2), { 0: 5 });
 });
 

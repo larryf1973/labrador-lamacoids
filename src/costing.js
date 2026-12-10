@@ -12,8 +12,7 @@
 
   // key, label, unit shown after the box, maximum. Order = order on the page.
   var FIELDS = [
-    ['matThin', '2-ply ABS, thin (1/16" option)', '$/sq in', 100],
-    ['matThick', '2-ply ABS, thick (1/8" option)', '$/sq in', 100],
+    ['mat', '2-ply ABS, 1.3 mm', '$/sq in', 100],
     ['adhesive', 'Adhesive backing', '$/sq in', 100],
     ['waste', 'Material waste / offcut allowance', '%', 200],
     ['laserRate', 'Laser machine rate (Omtech Polar)', '$/h', 1000],
@@ -54,7 +53,7 @@
   }
 
   /**
-   * items: [{ areaSqIn, thick (0.0625 | 0.125), adhesive (bool), qty, webUnit }]
+   * items: [{ areaSqIn, adhesive (bool), qty, webUnit }]
    * ov: { discount: { i: % }, laserMin: { i: min } }
    * Per tag:
    *   material = area x (1 + waste) x (ABS rate + adhesive rate when backed)
@@ -71,7 +70,7 @@
     var setupAll = p.setupHours * p.labourRate;
     var rows = items.map(function (it, i) {
       var area = it.areaSqIn;
-      var material = area * w * ((it.thick === 0.125 ? p.matThick : p.matThin) + (it.adhesive ? p.adhesive : 0));
+      var material = area * w * (p.mat + (it.adhesive ? p.adhesive : 0));
       var minutes = ol[i] != null ? ol[i] : p.laserMin;
       var laser = minutes / 60 * p.laserRate;
       var setup = areaAll > 0 ? setupAll * area / areaAll : 0;
