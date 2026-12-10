@@ -10,17 +10,23 @@
   var set = function (sel, html) { var el = form.querySelector(sel); if (el) el.innerHTML = html; };
 
   function recalc() {
-    var inputs = {}, overrides = {};
+    var inputs = {}, disc = {}, laser = {};
     form.querySelectorAll('[data-in]').forEach(function (el) { inputs[el.getAttribute('data-in')] = el.value; });
     var res0 = window.Costing.cleanInputs(inputs);
     form.querySelectorAll('[data-ov]').forEach(function (el) {
       el.placeholder = String(res0.discount);
-      if (el.value.trim() !== '') overrides[el.getAttribute('data-ov')] = el.value;
+      if (el.value.trim() !== '') disc[el.getAttribute('data-ov')] = el.value;
     });
-    var res = window.Costing.compute(res0, items, window.Costing.cleanOverrides(overrides, items.length));
+    form.querySelectorAll('[data-ovl]').forEach(function (el) {
+      el.placeholder = String(res0.laserMin);
+      if (el.value.trim() !== '') laser[el.getAttribute('data-ovl')] = el.value;
+    });
+    var C = window.Costing;
+    var res = C.compute(res0, items, { discount: C.cleanOverrides(disc, items.length), laserMin: C.cleanOverrides(laser, items.length, 600) });
     res.rows.forEach(function (x, i) {
       set('[data-o="material-' + i + '"]', money(x.material));
-      set('[data-o="labour-' + i + '"]', money(x.labour) + '<br><span class="mut">' + x.minutes + ' min</span>');
+      set('[data-o="laser-' + i + '"]', money(x.laser));
+      set('[data-o="setup-' + i + '"]', money(x.setup));
       set('[data-o="cost-' + i + '"]', money(x.cost));
       set('[data-o="suggested-' + i + '"]', money(x.suggested));
       set('[data-o="unit-' + i + '"]', '<b>' + money(x.unit) + '</b>');
@@ -28,9 +34,10 @@
       set('[data-o="line-' + i + '"]', money(x.line));
     });
     var t = res.totals;
-    ['cost', 'list', 'discount', 'items', 'setupFee', 'subtotal', 'profit'].forEach(function (k) { set('[data-t="' + k + '"]', money(t[k])); });
+    ['setup', 'cost', 'list', 'discount', 'subtotal', 'profit'].forEach(function (k) { set('[data-t="' + k + '"]', money(t[k])); });
     set('[data-t="marginPct"]', t.marginPct.toFixed(1) + '%');
     set('[data-t="avgPerSqIn"]', money(t.avgPerSqIn) + '/sq in');
+    set('[data-t="laserMin"]', (t.laserMin / 60).toFixed(2) + ' h');
   }
   form.addEventListener('input', recalc);
   form.addEventListener('submit', function (e) {

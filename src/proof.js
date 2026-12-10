@@ -75,7 +75,7 @@ function specRows(it, priced = null) {
   if (d.refPhoto) rows.push(['Reference photo', `${d.refPhoto.name} (supplied to match an existing tag)`]);
   if (d.ref) rows.push(['Your reference', d.ref]);
   rows.push(priced
-    ? ['Quantity / price', `${d.qty} @ ${money(priced.unit)} = ${money(priced.line)}${priced.showDiscount && priced.discountPct > 0 ? `   (list ${money(priced.suggested)}, less ${+priced.discountPct.toFixed(2)}% discount)` : ''}`]
+    ? ['Quantity / price', `${d.qty} @ ${money(priced.unit)} = ${money(priced.line)}`]
     : ['Quantity / price', `${d.qty} @ ${money(it.unit)} = ${money(it.line)}   ($${it.ratePerSqIn.toFixed(2)}/sq in)`]);
   return rows;
 }
@@ -86,8 +86,8 @@ function specRows(it, priced = null) {
  * page, with the scale printed under the drawing, then its specs.
  *
  * pricing (optional, from the back-office cost calculator) turns the estimate into a quote:
- *   { rows: [{ unit, line, suggested, discountPct }], setupFee, showDiscount, totals: orderTotals(...) }
- * It never contains costs or mark-up.
+ *   { rows: [{ unit, line }], totals: orderTotals(...) }
+ * Only net prices are printed: never costs, mark-up or discount.
  */
 function buildProofPDF({ brand, quote, evaluated, appRows = [], loadUpload = null, pricing = null }) {
   return new Promise((resolve, reject) => {
@@ -152,7 +152,6 @@ function buildProofPDF({ brand, quote, evaluated, appRows = [], loadUpload = nul
     doc.moveDown(0.3);
     if (pricing) {
       const t = pricing.totals, tot = [];
-      if (pricing.setupFee > 0) tot.push(['Design / setup', pricing.setupFee]);
       tot.push(['Subtotal', t.subtotal]);
       if (t.shipping) tot.push(['Shipping', t.shipping]);
       tot.push([t.taxLabel, t.tax], ['Total (CAD)', t.total]);
@@ -162,8 +161,7 @@ function buildProofPDF({ brand, quote, evaluated, appRows = [], loadUpload = nul
           .text(k, cols[3][0] - 120, y, { width: 200, align: 'right' }).text(money(v), cols[5][0], y, { width: cols[5][1] - 4, align: 'right' });
         doc.y = y + 15; doc.x = left;
       });
-      const disc = pricing.showDiscount && pricing.discount > 0 ? ` Item prices include a discount of ${money(pricing.discount)}.` : '';
-      doc.font('Helvetica').fontSize(8.5).fillColor('#555').text(`Prices in Canadian dollars.${disc} Approve this quote and the artwork using the link in our email. Production starts after approval.`, left, doc.y + 4, { width: pageW });
+      doc.font('Helvetica').fontSize(8.5).fillColor('#555').text(`Prices in Canadian dollars. Approve this quote and the artwork using the link in our email. Production starts after approval.`, left, doc.y + 4, { width: pageW });
     } else {
       doc.font('Helvetica-Bold').fontSize(11).text(`Estimated subtotal: ${money(evaluated.subtotal)}  (before HST and shipping)`, left, doc.y, { width: pageW, align: 'right' });
       doc.font('Helvetica').fontSize(8.5).fillColor('#555').text(`Pricing: ${engine.displayRates().text}. Area is the overall width x height of each tag. Holes and radius corners are included. This is an estimate; the final quote is confirmed after review.`, left, doc.y + 4, { width: pageW });
@@ -215,7 +213,7 @@ function buildProofPDF({ brand, quote, evaluated, appRows = [], loadUpload = nul
             ? `SCALE ${ratioText(ratio)} (${+(scale * 100).toFixed(1)}% of actual size). Too large for letter paper at full size. Do not measure this drawing; use the dimensions below.`
             : 'SCALE 1:1 (actual size). Print at 100% / "Actual size", not "Fit to page". Check the 1 in bar with a ruler.', left, doc.y, { width: pageW });
         doc.fillColor('#000').moveDown(0.3);
-        kv(specRows(it, pricing && pricing.rows[n - 1] ? { ...pricing.rows[n - 1], showDiscount: pricing.showDiscount } : null));
+        kv(specRows(it, pricing && pricing.rows[n - 1] ? pricing.rows[n - 1] : null));
         const photo = d.refPhoto && loadUpload ? loadUpload(d.refPhoto.id) : null;
         if (photo && ['png', 'jpg'].includes(photo.ext)) {
           ensure(130);

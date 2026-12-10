@@ -7,29 +7,33 @@ const path = require('path');
 const costing = require('../src/costing');
 const { drawingScale, ratioText } = require('../src/proof');
 
-const inputs = { mat16: 0.10, mat18: 0.18, adhesive: 0.04, waste: 10, labourRate: 60, labourPerTag: 2, labourPerSqIn: 0.5, markup: 100, discount: 10, setupFee: 25 };
+const inputs = { matThin: 0.10, matThick: 0.18, adhesive: 0.04, waste: 10, laserRate: 60, laserMin: 3, labourRate: 50, setupHours: 1, markup: 100, discount: 10 };
 
-test('cost, suggested and discounted price per tag (worked by hand)', () => {
-  // 3 x 1.5 in = 4.5 sq in, 1/16", no adhesive, qty 4
-  //   material = 4.5 x 1.10 x 0.10 = 0.495;  labour = (2 + 0.5 x 4.5) min / 60 x $60 = 4.25
-  //   cost = 4.745;  suggested = 4.745 x 2 = 9.49;  final = 9.49 x 0.90 = 8.541 -> 8.54;  line = 34.16
-  // 2 x 1 in = 2 sq in, 1/8", adhesive, qty 1, item discount 0 %
-  //   material = 2 x 1.1 x (0.18 + 0.04) = 0.484;  labour = 3 min = 3.00;  cost = 3.484 -> suggested 6.97 (6.968)
+test('cost, suggested and net price per tag (worked by hand)', () => {
+  // Order area = 4 x 4.5 + 1 x 2 = 20 sq in; design + setup = 1 h x $50 = $50, shared by area.
+  // A: 3 x 1.5 in = 4.5 sq in, thin, no adhesive, qty 4, laser 3 min (job default)
+  //   material = 4.5 x 1.10 x 0.10 = 0.495;  laser = 3/60 x 60 = 3.00;  setup = 50 x 4.5/20 = 11.25
+  //   cost = 14.745;  suggested = 29.49;  net = 29.49 x 0.90 = 26.541 -> 26.54;  line = 106.16
+  // B: 2 sq in, thick, adhesive, qty 1, laser 5 min, discount 0 %
+  //   material = 2 x 1.1 x (0.18 + 0.04) = 0.484;  laser = 5.00;  setup = 50 x 2/20 = 5.00
+  //   cost = 10.484;  suggested = 20.968 -> 20.97 = net
   const r = costing.compute(inputs, [
     { areaSqIn: 4.5, thick: 0.0625, adhesive: false, qty: 4 },
     { areaSqIn: 2, thick: 0.125, adhesive: true, qty: 1 }
-  ], { 1: 0 });
+  ], { discount: { 1: 0 }, laserMin: { 1: 5 } });
   const [a, b] = r.rows;
-  assert.strictEqual(a.cost, 4.75); assert.strictEqual(a.suggested, 9.49); assert.strictEqual(a.unit, 8.54); assert.strictEqual(a.line, 34.16);
-  assert.ok(Math.abs(a.perSqIn - 8.54 / 4.5) < 1e-9);
-  assert.strictEqual(b.suggested, 6.97); assert.strictEqual(b.unit, 6.97); assert.strictEqual(b.discountPct, 0);
-  assert.strictEqual(r.totals.items, 41.13); assert.strictEqual(r.totals.subtotal, 66.13);
-  assert.strictEqual(r.totals.list, 44.93); assert.strictEqual(r.totals.discount, 3.8);
+  assert.strictEqual(a.setup, 11.25); assert.strictEqual(a.laser, 3); assert.strictEqual(a.suggested, 29.49);
+  assert.strictEqual(a.unit, 26.54); assert.strictEqual(a.line, 106.16);
+  assert.ok(Math.abs(a.perSqIn - 26.54 / 4.5) < 1e-9);
+  assert.strictEqual(b.setup, 5); assert.strictEqual(b.laser, 5); assert.strictEqual(b.suggested, 20.97); assert.strictEqual(b.unit, 20.97);
+  assert.strictEqual(r.rows.reduce((s, x) => s + x.setup * x.qty, 0), 50);   // all setup labour recovered
+  assert.strictEqual(r.totals.subtotal, 127.13); assert.strictEqual(r.totals.list, 138.93); assert.strictEqual(r.totals.discount, 11.8);
+  assert.strictEqual(r.totals.laserMin, 17);
 });
 
 test('inputs are bounded and fall back to previous values', () => {
-  const c = costing.cleanInputs({ mat16: '-1', markup: 'abc', discount: '150', labourRate: '$75' }, { mat16: 0.2, markup: 40 });
-  assert.strictEqual(c.mat16, 0.2); assert.strictEqual(c.markup, 40); assert.strictEqual(c.discount, 100); assert.strictEqual(c.labourRate, 75);
+  const c = costing.cleanInputs({ matThin: '-1', markup: 'abc', discount: '150', labourRate: '$75' }, { matThin: 0.2, markup: 40 });
+  assert.strictEqual(c.matThin, 0.2); assert.strictEqual(c.markup, 40); assert.strictEqual(c.discount, 100); assert.strictEqual(c.labourRate, 75);
   assert.deepStrictEqual(costing.cleanOverrides({ 0: '5', 1: '', 7: '3', x: '2' }, 2), { 0: 5 });
 });
 
@@ -62,15 +66,15 @@ test('back office: save pricing, defaults carry over, create customer quote, app
     assert.notStrictEqual((await fetch(`${base}/costing.js`)).status, 200);                    // not on the public site
 
     const fields = Object.fromEntries(Object.entries(inputs).map(([k, v]) => [`c_${k}`, String(v)]));
-    let r = await form(`/admin/quotes/${n1}/costing`, { ...fields, d_1: '0', showDiscount: '1', action: 'save' });
+    let r = await form(`/admin/quotes/${n1}/costing`, { ...fields, d_1: '0', l_1: '5', action: 'save' });
     assert.strictEqual(r.status, 303);
     // Next job opens with the same inputs.
     const n2 = await newQuote();
     html = await (await fetch(`${base}/admin/quotes/${n2}`, { headers: auth })).text();
-    assert.match(html, /name="c_labourRate"[^>]*value="60"/); assert.match(html, /name="c_setupFee"[^>]*value="25"/);
+    assert.match(html, /name="c_labourRate"[^>]*value="50"/); assert.match(html, /name="c_setupHours"[^>]*value="1"/);
     assert.doesNotMatch(html, /First use/);
 
-    r = await form(`/admin/quotes/${n1}/costing`, { ...fields, d_1: '0', showDiscount: '1', action: 'publish' });
+    r = await form(`/admin/quotes/${n1}/costing`, { ...fields, d_1: '0', l_1: '5', action: 'publish' });
     assert.strictEqual(r.status, 303); assert.match(decodeURIComponent(r.headers.get('location')), /Customer quote created and emailed/);
     const q = await (await fetch(`${base}/admin/quotes/${n1}.json`, { headers: auth })).json();
     assert.strictEqual(q.status, 'quoted'); assert.ok(q.costing.publishedAt);
@@ -84,7 +88,7 @@ test('back office: save pricing, defaults carry over, create customer quote, app
     const token = /approve\/([0-9a-f]{64})/.exec(flat)[1];
     html = await (await fetch(`${base}/approve/${token}`)).text();
     assert.match(html, /I approve this quote and artwork/); assert.match(html, /Total \(CAD\)/);
-    assert.doesNotMatch(html, /Cost|mark-up|Mark-up|labour/i);                                  // no costing on the customer page
+    assert.doesNotMatch(html, /Cost|mark-up|labour|discount|list/i);                              // net prices only on the customer page
     r = await fetch(`${base}/approve/${token}/quote.pdf`); assert.strictEqual(r.headers.get('content-type'), 'application/pdf');
     r = await fetch(`${base}/approve/${token}`, { method: 'POST' }); assert.strictEqual(r.status, 200);
     assert.strictEqual((await (await fetch(`${base}/admin/quotes/${n1}.json`, { headers: auth })).json()).status, 'approved');

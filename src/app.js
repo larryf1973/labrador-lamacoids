@@ -208,7 +208,7 @@ function createApp(cfg = baseConfig) {
       const money = (n) => new Intl.NumberFormat('en-CA', { style: 'currency', currency: 'CAD' }).format(n);
       const ev = engine.evaluate(q.items, cfg.limits), rows = q.costing.rows || [], t = orderTotals(q, cfg.homeProvince);
       const tr = ev.items.map((it, i) => (it.ok && rows[i] ? `<tr><td>${i + 1}. ${esc(engine.TYPE_NAMES[it.design.type])}<br><small>${esc(engine.activeLines(it.design).map((l) => l.text).join(' / '))}</small></td><td>${it.design.qty}</td><td>${money(rows[i].unit)}</td><td>${money(rows[i].line)}</td></tr>` : '')).join('');
-      const tot = [...(q.costing.inputs && q.costing.inputs.setupFee > 0 ? [['Design / setup', q.costing.inputs.setupFee]] : []), ['Subtotal', t.subtotal], ...(t.shipping ? [['Shipping', t.shipping]] : []), [t.taxLabel, t.tax], ['Total (CAD)', t.total]]
+      const tot = [['Subtotal', t.subtotal], ...(t.shipping ? [['Shipping', t.shipping]] : []), [t.taxLabel, t.tax], ['Total (CAD)', t.total]]
         .map(([k, v]) => `<tr><td colspan="3" style="text-align:right">${esc(k)}</td><td><b>${money(v)}</b></td></tr>`).join('');
       priced = `<table><tr><th>Item</th><th>Qty</th><th>Unit</th><th>Line</th></tr>${tr}${tot}</table>
         <p><a href="/approve/${esc(req.params.token)}/quote.pdf" target="_blank" rel="noopener">Open the quote and proof sheet (PDF)</a></p>`;

@@ -68,8 +68,9 @@ function createAdminRouter({ db, cfg, mailer, describeApplication, uploads }) {
   function costingFor(q, ev) {
     const saved = q.costing || {};
     const inputs = costing.cleanInputs(saved.inputs || db.getSetting(COST_KEY, costing.DEFAULTS));
-    const overrides = costing.cleanOverrides(saved.overrides, ev.items.length);
-    return { inputs, overrides, showDiscount: saved.showDiscount !== false, saved, result: costing.compute(inputs, costItems(ev), overrides) };
+    const ov = saved.overrides || {};
+    const overrides = { discount: costing.cleanOverrides(ov.discount, ev.items.length), laserMin: costing.cleanOverrides(ov.laserMin, ev.items.length, 600) };
+    return { inputs, overrides, saved, result: costing.compute(inputs, costItems(ev), overrides) };
   }
   const proofDir = path.join(cfg.dataDir, 'proofs');
   const sha = (s) => crypto.createHash('sha256').update(String(s)).digest();
@@ -251,34 +252,35 @@ function createAdminRouter({ db, cfg, mailer, describeApplication, uploads }) {
     const fmt = (n, d = 2) => (Number.isFinite(n) ? n.toFixed(d) : '');
     const first = !c.saved.inputs && !db.getSetting(COST_KEY);
     const locked = ['approved', 'in_production', 'shipped', 'completed'].includes(q.status);
-    const inputs = costing.FIELDS.map(([k, label, unit, max]) => `<label>${esc(label)}<span class="u"><input name="c_${k}" data-in="${k}" inputmode="decimal" value="${fmt(c.inputs[k], k === 'labourPerSqIn' || k.startsWith('mat') || k === 'adhesive' ? 4 : 2).replace(/\.?0+$/, '') || '0'}" data-max="${max}"><em>${esc(unit)}</em></span></label>`).join('');
+    const inputs = costing.FIELDS.map(([k, label, unit, max]) => `<label>${esc(label)}<span class="u"><input name="c_${k}" data-in="${k}" inputmode="decimal" value="${fmt(c.inputs[k], k.startsWith('mat') || k === 'adhesive' ? 4 : 2).replace(/\.?0+$/, '') || '0'}" data-max="${max}"><em>${esc(unit)}</em></span></label>`).join('');
     const rows = ev.items.map((it, i) => {
       const x = res.rows[i];
-      if (!it.ok) return `<tr><td>${i + 1}</td><td colspan="12" class="err">${esc(it.error)}</td></tr>`;
+      if (!it.ok) return `<tr><td>${i + 1}</td><td colspan="13" class="err">${esc(it.error)}</td></tr>`;
       return `<tr><td>${i + 1}</td><td>${esc(engine.TYPE_NAMES[it.design.type].replace(' (push-button / light)', ''))}<br><span class="mut">${it.L.W.toFixed(3)} x ${it.L.H.toFixed(3)} in, ${it.design.thick === 0.125 ? '1/8"' : '1/16"'}${it.design.adhesive ? ', adhesive' : ''}</span></td>
         <td class="r">${x.areaSqIn.toFixed(2)}</td><td class="r">${x.qty}</td>
-        <td class="r" data-o="material-${i}">${money(x.material)}</td><td class="r" data-o="labour-${i}">${money(x.labour)}<br><span class="mut" data-o="minutes-${i}">${x.minutes} min</span></td>
+        <td class="r" data-o="material-${i}">${money(x.material)}</td>
+        <td class="r"><input name="l_${i}" data-ovl="${i}" inputmode="decimal" placeholder="${fmt(c.inputs.laserMin).replace(/\.?0+$/, '') || '0'}" value="${c.overrides.laserMin[i] != null ? c.overrides.laserMin[i] : ''}" title="Laser minutes per tag. Blank = job default"></td>
+        <td class="r" data-o="laser-${i}">${money(x.laser)}</td><td class="r" data-o="setup-${i}">${money(x.setup)}</td>
         <td class="r k" data-o="cost-${i}">${money(x.cost)}</td><td class="r" data-o="suggested-${i}">${money(x.suggested)}</td>
-        <td class="r"><input name="d_${i}" data-ov="${i}" inputmode="decimal" placeholder="${fmt(c.inputs.discount).replace(/\.?0+$/, '') || '0'}" value="${c.overrides[i] != null ? c.overrides[i] : ''}" title="Blank = job discount"></td>
+        <td class="r"><input name="d_${i}" data-ov="${i}" inputmode="decimal" placeholder="${fmt(c.inputs.discount).replace(/\.?0+$/, '') || '0'}" value="${c.overrides.discount[i] != null ? c.overrides.discount[i] : ''}" title="Blank = job discount"></td>
         <td class="r k" data-o="unit-${i}"><b>${money(x.unit)}</b></td><td class="r" data-o="perSqIn-${i}">${money(x.perSqIn)}</td>
         <td class="r" data-o="line-${i}">${money(x.line)}</td><td class="r mut">${money(x.webUnit)}</td></tr>`;
     }).join('');
-    const sum = [['cost', 'Total cost'], ['list', 'Suggested (list)'], ['discount', 'Discount'], ['items', 'Items after discount'], ['setupFee', 'Design / setup fee'], ['subtotal', 'Quote subtotal'], ['profit', 'Gross profit']]
+    const sum = [['setup', 'Design + setup labour'], ['cost', 'Total cost'], ['list', 'Suggested (list)'], ['discount', 'Discount'], ['subtotal', 'Quote subtotal (net)'], ['profit', 'Gross profit']]
       .map(([k, l]) => `<div>${esc(l)}<b data-t="${k}">${money(t[k])}</b></div>`).join('')
-      + `<div>Gross margin<b data-t="marginPct">${t.marginPct.toFixed(1)}%</b></div><div>Average after discount<b data-t="avgPerSqIn">${money(t.avgPerSqIn)}/sq in</b></div>`;
+      + `<div>Gross margin<b data-t="marginPct">${t.marginPct.toFixed(1)}%</b></div><div>Average net price<b data-t="avgPerSqIn">${money(t.avgPerSqIn)}/sq in</b></div><div>Laser time, whole order<b data-t="laserMin">${(t.laserMin / 60).toFixed(2)} h</b></div>`;
     return `<form class="card" id="costing" method="post" action="/admin/quotes/${esc(q.number)}/costing">
       <h2>Cost calculator (back office only)</h2>
       ${first ? '<p class="flash">First use: enter your costs, labour and mark-up. They are remembered and filled in on the next job.</p>' : `<p class="mut" style="margin-top:0">${c.saved.inputs ? `Saved for this quote${c.saved.savedAt ? ' ' + esc(c.saved.savedAt.slice(0, 16).replace('T', ' ')) + ' UTC' : ''}.` : 'Filled in with the values used on your last job.'}${c.saved.publishedAt ? ` Customer quote sent ${esc(c.saved.publishedAt.slice(0, 16).replace('T', ' '))} UTC.` : ''}</p>`}
       <div class="cost-in">${inputs}</div>
-      <div style="overflow-x:auto"><table class="cost"><thead><tr><th>#</th><th>Item</th><th class="r">Area sq in</th><th class="r">Qty</th><th class="r">Material /tag</th><th class="r">Labour /tag</th><th class="r">Cost /tag</th><th class="r">Suggested /tag</th><th class="r">Discount %</th><th class="r">Final /tag</th><th class="r">Final $/sq in</th><th class="r">Line</th><th class="r">Website est. /tag</th></tr></thead>
+      <div style="overflow-x:auto"><table class="cost"><thead><tr><th>#</th><th>Item</th><th class="r">Area sq in</th><th class="r">Qty</th><th class="r">Material /tag</th><th class="r">Laser min /tag</th><th class="r">Laser /tag</th><th class="r">Design + setup /tag</th><th class="r">Cost /tag</th><th class="r">Suggested /tag</th><th class="r">Discount %</th><th class="r">Final /tag</th><th class="r">Final $/sq in</th><th class="r">Line</th><th class="r">Website est. /tag</th></tr></thead>
         <tbody>${rows}</tbody></table></div>
       <div class="sum">${sum}</div>
-      <p class="mut">Mark-up is on cost: a ${fmt(c.inputs.markup, 0)}% mark-up is a ${(c.inputs.markup / (100 + c.inputs.markup) * 100).toFixed(1)}% margin before discount. Material includes the waste allowance. Area is the overall width x height, as on the website. Shipping and tax come from <i>Update order</i> above; set shipping there first.</p>
-      <label class="chk"><input type="checkbox" name="showDiscount" value="1" ${c.showDiscount ? 'checked' : ''}> Show the list price and discount on the customer's quote (otherwise only the net price)</label>
+      <p class="mut">Mark-up is on cost: a ${fmt(c.inputs.markup, 0)}% mark-up is a ${(c.inputs.markup / (100 + c.inputs.markup) * 100).toFixed(1)}% margin before discount. Material includes the waste allowance. Design and setup labour is shared across the tags in proportion to each tag's area (overall width x height, as on the website). For laser time, use the LightBurn time estimate for one tag at your engrave and cut settings. Shipping and tax come from <i>Update order</i> above; set shipping there first.</p>
       <label>Message to the customer with the quote (optional)<textarea name="message" rows="2"></textarea></label>
       <div class="row" style="margin-top:8px"><button name="action" value="save">Save pricing</button>
         <button class="ok" name="action" value="publish" ${locked ? 'disabled title="Already approved"' : ''}>Create customer quote</button></div>
-      <p class="mut">Create customer quote: saves this pricing as your price, builds the quote and proof PDF (prices only, never costs or mark-up), sets the status to Quoted and emails the customer the PDF and an approval link.</p>
+      <p class="mut">Create customer quote: saves this pricing as your price, builds the quote and proof PDF (net prices only; never costs, mark-up or discount), sets the status to Quoted and emails the customer the PDF and an approval link.</p>
       <script type="application/json" id="costing-items">${JSON.stringify(costItems(ev)).replace(/</g, '\\u003c')}</script>
       <script src="/admin/assets/costing.js"></script><script src="/admin/assets/costing-ui.js"></script>
     </form>`;
@@ -290,12 +292,12 @@ function createAdminRouter({ db, cfg, mailer, describeApplication, uploads }) {
     const ev = engine.evaluate(q.items, cfg.limits);
     const raw = {}; costing.KEYS.forEach((k) => { raw[k] = b[`c_${k}`]; });
     const inputs = costing.cleanInputs(raw, db.getSetting(COST_KEY, costing.DEFAULTS));
-    const ovRaw = {}; ev.items.forEach((_, i) => { if (b[`d_${i}`] != null) ovRaw[i] = b[`d_${i}`]; });
-    const overrides = costing.cleanOverrides(ovRaw, ev.items.length);
+    const dRaw = {}, lRaw = {};
+    ev.items.forEach((_, i) => { if (b[`d_${i}`] != null) dRaw[i] = b[`d_${i}`]; if (b[`l_${i}`] != null) lRaw[i] = b[`l_${i}`]; });
+    const overrides = { discount: costing.cleanOverrides(dRaw, ev.items.length), laserMin: costing.cleanOverrides(lRaw, ev.items.length, 600) };
     const result = costing.compute(inputs, costItems(ev), overrides);
-    const showDiscount = b.showDiscount === '1';
     db.setSetting(COST_KEY, inputs);   // defaults for the next job
-    const rec = { ...(q.costing || {}), inputs, overrides, showDiscount, rows: result.rows, totals: result.totals, savedAt: now() };
+    const rec = { ...(q.costing || {}), inputs, overrides, rows: result.rows, totals: result.totals, savedAt: now() };
     const url = `/admin/quotes/${q.number}`;
     if (b.action !== 'publish') {
       db.setCosting(q.number, rec);
@@ -309,7 +311,7 @@ function createAdminRouter({ db, cfg, mailer, describeApplication, uploads }) {
     db.setFinal(q.number, { ...(q.final || {}), subtotal: result.totals.subtotal });
     const updated = db.quoteByNumber(q.number);
     const totals = orderTotals(updated, cfg.homeProvince);
-    const pricing = { rows: result.rows, setupFee: inputs.setupFee, showDiscount, discount: result.totals.discount, totals, date: now() };
+    const pricing = { rows: result.rows, totals, date: now() };
     let pdf;
     try {
       pdf = await buildProofPDF({ brand: cfg.brand, quote: updated, evaluated: ev, appRows: describeApplication(updated.application), loadUpload: uploads.load, pricing });
@@ -361,7 +363,6 @@ function createAdminRouter({ db, cfg, mailer, describeApplication, uploads }) {
       description: `${engine.TYPE_NAMES[it.design.type]} ${it.L.W.toFixed(3)}" x ${it.L.H.toFixed(3)}", ${it.design.thick === 0.125 ? '1/8"' : '1/16"'}, ${engine.geo.comboLabel(it.design.combo)}: ${engine.activeLines(it.design).map((l) => l.text).join(' / ')}${it.design.ref ? ` (ref ${it.design.ref})` : ''}`,
       qty: it.design.qty, unit: quoted ? quoted[i].unit : it.unit, amount: quoted ? quoted[i].line : it.line
     }));
-    if (quoted && q.costing.inputs && q.costing.inputs.setupFee > 0) lines.push({ description: 'Design / setup', qty: 1, unit: q.costing.inputs.setupFee, amount: r2(q.costing.inputs.setupFee) });
     const itemsTotal = Math.round(lines.reduce((s, l) => s + l.amount, 0) * 100) / 100;
     const adj = Math.round((t.subtotal - itemsTotal) * 100) / 100;
     if (Math.abs(adj) >= 0.005) lines.push({ description: adj < 0 ? 'Discount / price adjustment' : 'Price adjustment', qty: 1, unit: null, amount: adj });
